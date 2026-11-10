@@ -1,0 +1,41 @@
+{
+  "name": "@mailstack/templates",
+  "version": "0.1.0",
+  "private": true,
+  "description": "react-email templates (base layout, OTP, notification) and the render helper used by the mail pipeline.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:builtins": "node scripts/generate-builtins.mjs",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@react-email/components": "1.0.12",
+    "@react-email/render": "2.3.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@mailstack/config": "workspace:*",
+    "@types/react": "19.3.0",
+    "eslint": "9.39.5",
+    "react": "19.3.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.0"
+  }
+}

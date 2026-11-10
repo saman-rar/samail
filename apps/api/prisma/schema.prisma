@@ -1,0 +1,312 @@
+/// <reference types="node" />
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  MEMBER
+}
+
+enum ProjectRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum DomainStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum DnsRecordType {
+  MX
+  SPF
+  DKIM
+  DMARC
+  PTR
+}
+
+enum DnsRecordStatus {
+  PENDING
+  PASS
+  FAIL
+}
+
+/// Dashboard operator account.
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         UserRole @default(MEMBER)
+  isActive     Boolean  @default(true)
+  /// Bumped on logout-all and password change to invalidate refresh tokens.
+  tokenVersion Int      @default(0)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships ProjectMember[]
+
+  @@map("users")
+}
+
+/// A tenant boundary: owns domains, mailboxes, templates, API keys and messages.
+model Project {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   ProjectMember[]
+  domains   Domain[]
+  mailboxes Mailbox[]
+  apiKeys   ApiKey[]
+  templates Template[]
+  messages  Message[]
+  otpCodes  OtpCode[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String      @id @default(cuid())
+  projectId String
+  userId    String
+  role      ProjectRole @default(MEMBER)
+  createdAt DateTime    @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+/// A mail domain registered in Stalwart, plus everything needed to publish DNS.
+model Domain {
+  id       String       @id @default(cuid())
+  projectId String
+  name     String       @unique
+  status   DomainStatus @default(PENDING)
+
+  /// Stalwart's own identifier for this domain (JMAP object id).
+  stalwartDomainId String?
+  /// Stalwart account id of the hidden sending account.
+  stalwartServiceAccountId String?
+  /// Stalwart DKIM signature id, when one has been created.
+  stalwartDkimId   String?
+
+  dkimSelector String  @default("ms1")
+  /// AES-256-GCM encrypted PEM private key (never returned to clients).
+  dkimPrivateKey String?
+  /// Base64 SPKI public key used to build the DKIM DNS record.
+  dkimPublicKey  String?
+
+  /// Hidden account used for API-driven SMTP submission / JMAP.
+  serviceAccountEmail    String?
+  serviceAccountPassword String?
+
+  lastVerifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  records   DnsRecordCheck[]
+  mailboxes Mailbox[]
+
+  @@index([projectId])
+  @@map("domains")
+}
+
+/// Result of the last DNS lookup for one required record of a domain.
+model DnsRecordCheck {
+  id       String @id @default(cuid())
+  domainId String
+
+  type          DnsRecordType
+  name          String
+  expectedValue String
+  status        DnsRecordStatus @default(PENDING)
+  actualValue   String?
+  lastCheckedAt DateTime?
+
+  domain Domain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  // A domain can have several DKIM records (Stalwart publishes ed25519 and RSA).
+  @@unique([domainId, type, name])
+  @@map("dns_record_checks")
+}
+
+/// A real mailbox account in Stalwart (IMAP/SMTP credentials included).
+model Mailbox {
+  id        String @id @default(cuid())
+  projectId String
+  domainId  String
+
+  localPart   String
+  email       String  @unique
+  displayName String?
+  aliases     String[] @default([])
+
+  stalwartAccountId String?
+  /// AES-256-GCM encrypted password, so the API can log into JMAP/SMTP.
+  passwordEnc String
+
+  quotaMb  Int     @default(1024)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  domain  Domain  @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([domainId])
+  @@map("mailboxes")
+}
+
+enum MessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  DEFERRED
+  BOUNCED
+  FAILED
+}
+
+/// Per-project API key used by external applications (x-api-key header).
+model ApiKey {
+  id        String @id @default(cuid())
+  projectId String
+  name      String
+
+  /// Public, non-secret lookup prefix (first 8 characters of the key).
+  prefix String @unique
+  /// SHA-256 of the full key; the key itself is shown once and never stored.
+  keyHash String
+
+  scopes    String[]  @default([])
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([projectId])
+  @@map("api_keys")
+}
+
+/// Stored email template (HTML + {{variable}} placeholders).
+model Template {
+  id        String @id @default(cuid())
+  projectId String
+  name      String
+  subject   String
+  html      String
+  text      String?
+  variables String[] @default([])
+  isBuiltIn Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([projectId, name])
+  @@map("templates")
+}
+
+/// One outbound email and its delivery state machine.
+model Message {
+  id        String @id @default(cuid())
+  projectId String
+
+  apiKeyId   String?
+  templateId String?
+
+  fromAddress String
+  fromName    String?
+  to          String[] @default([])
+  cc          String[] @default([])
+  bcc         String[] @default([])
+
+  subject String
+  text    String?
+  html    String?
+
+  status MessageStatus @default(QUEUED)
+  /// SMTP Message-ID header, used to correlate Stalwart delivery events.
+  messageId String?    @unique
+  /// Stalwart MTA queue id, captured from queue events to correlate deliveries.
+  stalwartQueueId String?
+  error     String?
+  metadata  Json?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sentAt      DateTime?
+  deliveredAt DateTime?
+
+  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  apiKey   ApiKey?        @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  template Template?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  events   MessageEvent[]
+
+  @@index([projectId, createdAt])
+  @@index([status])
+  @@index([stalwartQueueId])
+  @@map("messages")
+}
+
+/// Append-only timeline of a message (queued, sent, delivered, bounced, ...).
+model MessageEvent {
+  id        String @id @default(cuid())
+  messageId String
+  type      String
+  detail    String?
+  payload   Json?
+
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, createdAt])
+  @@map("message_events")
+}
+
+/// One-time codes: only the SHA-256 hash is stored; single use, bounded attempts.
+model OtpCode {
+  id        String @id @default(cuid())
+  projectId String
+  recipient String
+
+  codeHash    String
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(5)
+
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, recipient, createdAt])
+  @@map("otp_codes")
+}

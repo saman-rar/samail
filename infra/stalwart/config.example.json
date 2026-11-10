@@ -1,0 +1,16 @@
+{
+  "//": "Declarative Stalwart v1.x bootstrap. Copy to infra/stalwart/etc/config.json and restart the container. In v1 the file holds ONLY the data store; domains, accounts, listeners and DKIM keys live in the database and are managed over the JMAP management API (/jmap). Remove the '//' key before use — Stalwart expects a plain DataStore document.",
+  "@type": "PostgreSql",
+  "host": "postgres",
+  "port": 5432,
+  "database": "stalwart",
+  "authUsername": "stalwart",
+  "authSecret": {
+    "@type": "EnvironmentVariable",
+    "variableName": "STALWART_DB_PASSWORD"
+  },
+  "timeout": 15000,
+  "poolMaxConnections": 10,
+  "useTls": false,
+  "allowInvalidCerts": false
+}

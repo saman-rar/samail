@@ -1,0 +1,5 @@
+# Stalwart keeps its runtime state here.
+#
+# infra/stalwart/etc/config.json is written by the bootstrap wizard and is
+# gitignored. To use the declarative path instead, copy
+# ../config.example.json to ./config.json (and remove the "//" key).

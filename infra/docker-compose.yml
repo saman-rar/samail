@@ -1,0 +1,95 @@
+name: mailstack
+
+# Local development stack. Production lives in docker-compose.prod.yml (phase 6).
+#
+# Ports 25/465/587/143/993/4190 are published for mail clients; 8080 serves the
+# Stalwart bootstrap wizard. See docs/phase-reports/phase-1.md for the two
+# Stalwart boot paths (wizard vs. declarative config.json).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mailstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mailstack}
+      POSTGRES_DB: ${POSTGRES_DB:-mailstack}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Creates the separate "stalwart" role and database on first boot.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-mailstack} -d ${POSTGRES_DB:-mailstack}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  stalwart:
+    # v1.x is a breaking major (config.json, new database layout). Pin the tag:
+    # "latest" tracks the major line and will jump versions silently.
+    image: stalwartlabs/stalwart:v1.1.0
+    # The image has no init process and Stalwart runs as PID 1.
+    init: true
+    restart: unless-stopped
+    hostname: ${MAIL_HOSTNAME:-mail.localtest.me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Pins the bootstrap/recovery administrator so first boot is deterministic.
+      # Without it Stalwart prints a random one-time password to the container log.
+      STALWART_RECOVERY_ADMIN: 'admin:${STALWART_ADMIN_PASSWORD:-change-me-stalwart-admin}'
+      STALWART_HOSTNAME: ${MAIL_HOSTNAME:-mail.localtest.me}
+      STALWART_PUBLIC_URL: ${STALWART_PUBLIC_URL:-http://localhost:8080}
+      # Read by infra/stalwart/config.example.json when the declarative path is used.
+      STALWART_DB_PASSWORD: ${STALWART_DB_PASSWORD:-stalwart}
+    volumes:
+      # Both paths are VOLUMEs in the image; the wizard writes config.json into
+      # /etc/stalwart, so it must persist or the wizard reappears on every start.
+      - ./stalwart/etc:/etc/stalwart
+      - ./stalwart/data:/var/lib/stalwart
+    ports:
+      - '25:25' # SMTP (server to server)
+      - '465:465' # submissions (implicit TLS)
+      - '587:587' # submission (STARTTLS) — needs a listener, see note below
+      - '143:143' # IMAP — needs a listener, see note below
+      - '993:993' # IMAPS
+      - '4190:4190' # ManageSieve
+      - '8080:8080' # bootstrap wizard / recovery admin
+      # 443 is deliberately not published in dev: TLS needs a real hostname and
+      # a certificate. Phase 6 fronts Stalwart with Caddy/Traefik on 443.
+      # In v1.x, 587 and 143 are not default listeners: they are published here
+      # but only start serving after NetworkListener objects are created
+      # (phase 2, via the JMAP management API).
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'curl -fsSk https://127.0.0.1:443/healthz/live || curl -fsS http://127.0.0.1:8080/healthz/live || exit 1',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  redis-data:

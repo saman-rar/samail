@@ -1,0 +1,32 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# pnpm >= 10 blocks lifecycle scripts by default. These packages need theirs:
+# - prisma / @prisma/*  downloads the query + schema engines used by the CLI and client
+allowBuilds:
+  '@nestjs/core': true
+  '@prisma/client': true
+  '@prisma/engines': true
+  prisma: true
+  # Native password hashing (prebuilt binaries).
+  argon2: true
+  # Telemetry shim pulled in by swagger-ui-dist: its install script phones home.
+  '@scarf/scarf': false
+  # Optional native accelerator for msgpackr (BullMQ); the pure-JS fallback is fine.
+  'msgpackr-extract': false
+
+minimumReleaseAgeExclude:
+  - '@react-email/render@2.3.0'
+  - '@typescript-eslint/eslint-plugin@8.72.2'
+  - '@typescript-eslint/parser@8.72.2'
+  - '@typescript-eslint/project-service@8.72.2'
+  - '@typescript-eslint/scope-manager@8.72.2'
+  - '@typescript-eslint/tsconfig-utils@8.72.2'
+  - '@typescript-eslint/type-utils@8.72.2'
+  - '@typescript-eslint/types@8.72.2'
+  - '@typescript-eslint/typescript-estree@8.72.2'
+  - '@typescript-eslint/utils@8.72.2'
+  - '@typescript-eslint/visitor-keys@8.72.2'
+  - lucide-react@1.71.0
+  - typescript-eslint@8.72.2
