@@ -1,0 +1,43 @@
+# Caddy is the only public HTTP entry point: TLS is issued and renewed here,
+# and both upstreams are plain HTTP inside the compose network.
+#
+# APP_DOMAIN serves the dashboard and the webmail; /api/* goes to the API so the
+# browser sees one origin (no CORS preflight) and cookies stay first-party.
+# MAIL_HOSTNAME serves Stalwart's own HTTP surface (management UI, JMAP, /.well-known).
+{
+	email {$ACME_EMAIL}
+	# Uncomment for an air-gapped or NAT-only deployment where ACME cannot work:
+	# local_certs
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle /health {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+{$MAIL_HOSTNAME} {
+	encode zstd gzip
+	reverse_proxy stalwart:8080
+}

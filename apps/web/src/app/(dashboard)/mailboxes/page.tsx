@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Mailbox as MailboxIcon, Plus, Trash2 } from 'lucide-react';
-import type { Domain, Mailbox, Project } from '@mailstack/contracts';
+import type { Domain, Mailbox, Project } from '@samail/contracts';
 
 import { ProjectPicker } from '@/components/project-picker';
 import { QueryState } from '@/components/query-state';
@@ -48,6 +48,7 @@ function MailboxesContent(): React.JSX.Element {
   const [localPart, setLocalPart] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [aliases, setAliases] = useState('');
   const [quotaMb, setQuotaMb] = useState('1024');
   const [error, setError] = useState<string | null>(null);
 
@@ -64,12 +65,17 @@ function MailboxesContent(): React.JSX.Element {
           password,
           displayName: displayName || undefined,
           quotaMb: Number(quotaMb),
+          aliases: aliases
+            .split(',')
+            .map((alias) => alias.trim())
+            .filter((alias) => alias.length > 0),
         }),
       }),
     onSuccess: async () => {
       setLocalPart('');
       setPassword('');
       setDisplayName('');
+      setAliases('');
       setError(null);
       await queryClient.invalidateQueries({ queryKey: ['mailboxes', selectedProjectId] });
     },
@@ -211,6 +217,19 @@ function MailboxesContent(): React.JSX.Element {
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="mailbox-aliases">Aliases (optional)</Label>
+                  <Input
+                    id="mailbox-aliases"
+                    value={aliases}
+                    onChange={(event) => setAliases(event.target.value)}
+                    placeholder={`sales@${domains[0]?.name ?? 'example.com'}, info@${domains[0]?.name ?? 'example.com'}`}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Comma-separated addresses on the same domain; mail is delivered to this mailbox.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="mailbox-password">Password</Label>
                   <Input
                     id="mailbox-password"
@@ -259,7 +278,18 @@ function MailboxesContent(): React.JSX.Element {
             <tbody>
               {mailboxes.map((mailbox) => (
                 <tr key={mailbox.id} className="border-t align-top">
-                  <td className="px-3 py-2 font-mono text-xs">{mailbox.email}</td>
+                  <td className="px-3 py-2 font-mono text-xs">
+                    {mailbox.email}
+                    {mailbox.aliases.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {mailbox.aliases.map((alias) => (
+                          <Badge key={alias} variant="muted" className="font-mono text-[10px]">
+                            {alias}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2 text-muted-foreground">{mailbox.displayName ?? '—'}</td>
                   <td className="px-3 py-2 text-muted-foreground">{mailbox.quotaMb} MB</td>
                   <td className="px-3 py-2">

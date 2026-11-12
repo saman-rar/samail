@@ -11,7 +11,11 @@ import { Label } from '@/components/ui/label';
 import { ApiRequestError } from '@/lib/api-client';
 import { useAuth } from '@/providers/auth-provider';
 
-export function SetupForm(): React.JSX.Element {
+export function SetupForm({
+  requiresSetupToken,
+}: {
+  requiresSetupToken: boolean;
+}): React.JSX.Element {
   const { setup } = useAuth();
   const router = useRouter();
 
@@ -19,6 +23,7 @@ export function SetupForm(): React.JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [setupToken, setSetupToken] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,7 +38,12 @@ export function SetupForm(): React.JSX.Element {
 
     setSubmitting(true);
     try {
-      await setup({ name, email, password });
+      await setup({
+        name,
+        email,
+        password,
+        setupToken: setupToken.length > 0 ? setupToken : undefined,
+      });
       router.replace('/overview');
     } catch (caught) {
       setError(caught instanceof ApiRequestError ? caught.message : 'Could not complete setup');
@@ -55,6 +65,23 @@ export function SetupForm(): React.JSX.Element {
       </div>
 
       {error ? <Alert>{error}</Alert> : null}
+
+      {requiresSetupToken ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="setup-token">Setup token</Label>
+          <Input
+            id="setup-token"
+            value={setupToken}
+            onChange={(event) => setSetupToken(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Printed by the installer — see the last lines of `infra/scripts/setup.sh`.
+          </p>
+        </div>
+      ) : null}
 
       <div className="space-y-1.5">
         <Label htmlFor="name">Your name</Label>

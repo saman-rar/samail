@@ -1,4 +1,4 @@
-import { HealthResponseSchema } from '@mailstack/contracts';
+import { HealthResponseSchema } from '@samail/contracts';
 
 import type { HealthResult } from './types';
 

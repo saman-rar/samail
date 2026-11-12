@@ -25,6 +25,9 @@ export default defineConfig({
       command: 'node dist/main.js',
       url: 'http://localhost:4000/health',
       cwd: '../api',
+      // The browser suite runs the web app on :3100, so the API has to accept it
+      // for both CORS and the Socket.IO handshake origin check.
+      env: { CORS_ORIGINS: 'http://localhost:3100,http://localhost:3000' },
       reuseExistingServer: true,
       timeout: 120_000,
     },

@@ -1,5 +1,5 @@
 {
-  "extends": "@mailstack/config/tsconfig/next.json",
+  "extends": "@samail/config/tsconfig/next.json",
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {

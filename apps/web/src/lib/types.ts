@@ -1,4 +1,4 @@
-import type { HealthResponse } from '@mailstack/contracts';
+import type { HealthResponse } from '@samail/contracts';
 
 /** Result of a health probe, shaped for both the RSC page and the BFF route. */
 export interface HealthResult {

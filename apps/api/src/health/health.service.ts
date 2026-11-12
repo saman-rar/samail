@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { HealthResponse } from '@mailstack/contracts';
+import type { HealthResponse } from '@samail/contracts';
 
-import { MAILSTACK_VERSION } from '../common/version';
+import { SAMAIL_VERSION } from '../common/version';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -25,7 +25,7 @@ export class HealthService {
       status: db === 'ok' ? 'ok' : 'degraded',
       db,
       dbLatencyMs,
-      version: MAILSTACK_VERSION,
+      version: SAMAIL_VERSION,
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };

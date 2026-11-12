@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { HealthResponse } from '@mailstack/contracts';
+import type { HealthResponse } from '@samail/contracts';
 
 import { Public } from '../common/decorators/public.decorator';
 import { HealthService } from './health.service';

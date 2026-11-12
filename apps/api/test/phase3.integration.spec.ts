@@ -1,5 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MailstackApiError, MailstackClient } from '@mailstack/sdk';
+import { SamailApiError, SamailClient } from '@samail/sdk';
 import type {
   AuthResponse,
   CreatedApiKey,
@@ -7,14 +7,14 @@ import type {
   Mailbox,
   MessageDetail,
   Project,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import { ImapFlow } from 'imapflow';
 
 import { createApp } from '../src/app.factory';
 import { loadConfig } from '../src/config/env';
 import { loadEnvFiles } from '../src/config/env-file';
 
-const ADMIN_EMAIL = 'admin@mailstack.test';
+const ADMIN_EMAIL = 'admin@samail.test';
 const ADMIN_PASSWORD = 'correct-horse-battery-staple-42';
 const MAILBOX_PASSWORD = 'cobalt-tangerine-42-quartz';
 const SUFFIX = `${Date.now().toString(36)}p3`;
@@ -453,7 +453,7 @@ describe('phase 3: send, templates, otp, notifications', () => {
     const address = app.getHttpServer().address();
     const port = typeof address === 'object' && address ? address.port : 0;
 
-    const client = new MailstackClient({ baseUrl: `http://127.0.0.1:${port}`, apiKey });
+    const client = new SamailClient({ baseUrl: `http://127.0.0.1:${port}`, apiKey });
 
     await expect(client.health()).resolves.toMatchObject({ status: 'ok', db: 'ok' });
 
@@ -490,7 +490,7 @@ describe('phase 3: send, templates, otp, notifications', () => {
 
     const address = app.getHttpServer().address();
     const port = typeof address === 'object' && address ? address.port : 0;
-    const client = new MailstackClient({
+    const client = new SamailClient({
       baseUrl: `http://127.0.0.1:${port}`,
       apiKey: readOnly.body.key,
     });
@@ -499,7 +499,7 @@ describe('phase 3: send, templates, otp, notifications', () => {
       .sendMail({ to: bob.email, subject: 'nope', text: 'nope' })
       .catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(MailstackApiError);
-    expect((error as MailstackApiError).code).toBe('FORBIDDEN');
+    expect(error).toBeInstanceOf(SamailApiError);
+    expect((error as SamailApiError).code).toBe('FORBIDDEN');
   }, 30_000);
 });

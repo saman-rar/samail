@@ -25,7 +25,7 @@ export function SiteHeader(): React.JSX.Element {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-6 lg:px-8">
       <div className="flex items-center gap-2 lg:hidden">
-        <span className="text-sm font-semibold tracking-tight">Mailstack</span>
+        <span className="text-sm font-semibold tracking-tight">Samail</span>
         <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
         <span className="text-sm text-muted-foreground">{current?.title ?? 'Overview'}</span>
       </div>

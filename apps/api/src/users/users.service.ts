@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { UserRole as ContractUserRole } from '@mailstack/contracts';
+import type { UserRole as ContractUserRole } from '@samail/contracts';
 import type { User } from '@prisma/client';
 
 import { PasswordService } from '../common/security/password.service';
@@ -93,6 +93,11 @@ export class UsersService {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.role !== undefined ? { role: input.role } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        // Gate D: deactivating an account or changing its role revokes every
+        // live session immediately (refresh tokens die on the version check).
+        ...(input.isActive === false || input.role !== undefined
+          ? { tokenVersion: { increment: 1 } }
+          : {}),
       },
     });
 
@@ -115,6 +120,16 @@ export class UsersService {
     });
 
     return { ok: true };
+  }
+
+  /** Profile of the signed-in user, used by the settings page. */
+  async findMe(userId: string): Promise<ReturnType<typeof toUserSummary>> {
+    return toUserSummary(await this.requireUser(userId));
+  }
+
+  async updateOwnProfile(userId: string, name: string): Promise<ReturnType<typeof toUserSummary>> {
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { name } });
+    return toUserSummary(user);
   }
 
   private async requireUser(id: string): Promise<User> {

@@ -3,7 +3,7 @@ import {
   CreateProjectRequestSchema,
   UpdateProjectMemberRequestSchema,
   UpdateProjectRequestSchema,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import { createZodDto } from 'nestjs-zod';
 
 export class CreateProjectDto extends createZodDto(CreateProjectRequestSchema) {}

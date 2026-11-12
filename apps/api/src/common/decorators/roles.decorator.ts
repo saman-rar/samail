@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import type { UserRole } from '@mailstack/contracts';
+import type { UserRole } from '@samail/contracts';
 
 export const ROLES_KEY = 'roles';
 

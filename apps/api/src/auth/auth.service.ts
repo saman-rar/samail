@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import type {
   AuthResponse,
@@ -7,7 +13,7 @@ import type {
   SetupStatusResponse,
   UserRole,
   UserSummary,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import type { User } from '@prisma/client';
 
 import { APP_CONFIG } from '../config/config.constants';
@@ -36,26 +42,62 @@ export class AuthService {
 
   async getSetupStatus(): Promise<SetupStatusResponse> {
     const superadmins = await this.prisma.user.count({ where: { role: 'SUPERADMIN' } });
-    return { requiresSetup: superadmins === 0 };
+    return {
+      requiresSetup: superadmins === 0,
+      requiresSetupToken: this.config.setup.token !== null,
+    };
   }
 
-  /** First-run wizard: creates the only SUPERADMIN and signs them in. */
+  /**
+   * First-run wizard: creates the only SUPERADMIN and signs them in.
+   *
+   * Gate I: protected by a one-time token when one is configured (always in
+   * production), and race-safe — a Postgres advisory lock serialises concurrent
+   * attempts so two fresh setups can never both create an administrator.
+   */
   async setup(input: SetupRequest): Promise<IssuedTokens> {
-    const { requiresSetup } = await this.getSetupStatus();
-    if (!requiresSetup) {
-      throw new ConflictException('Setup has already been completed');
-    }
+    this.assertSetupToken(input.setupToken);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email.toLowerCase(),
-        name: input.name,
-        passwordHash: await this.passwords.hash(input.password),
-        role: 'SUPERADMIN',
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      // Transaction-scoped lock: released automatically on commit/rollback.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(917001)`;
+
+      const superadmins = await tx.user.count({ where: { role: 'SUPERADMIN' } });
+      if (superadmins > 0) {
+        throw new ConflictException('Setup has already been completed');
+      }
+
+      return tx.user.create({
+        data: {
+          email: input.email.toLowerCase(),
+          name: input.name,
+          passwordHash: await this.passwords.hash(input.password),
+          role: 'SUPERADMIN',
+        },
+      });
     });
 
     return this.issueTokens(user);
+  }
+
+  /**
+   * Constant-time comparison over SHA-256 digests, so neither the token value
+   * nor its length leaks through timing. A server without a configured token
+   * (development) keeps the wizard open; production cannot start without one.
+   */
+  private assertSetupToken(provided: string | undefined): void {
+    const expected = this.config.setup.token;
+    if (expected === null) return;
+
+    if (!provided) {
+      throw new UnauthorizedException('Setup token is required');
+    }
+
+    const providedDigest = createHash('sha256').update(provided).digest();
+    const expectedDigest = createHash('sha256').update(expected).digest();
+    if (!timingSafeEqual(providedDigest, expectedDigest)) {
+      throw new UnauthorizedException('Invalid setup token');
+    }
   }
 
   async login(input: LoginRequest): Promise<IssuedTokens> {

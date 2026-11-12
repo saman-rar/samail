@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const ADMIN_EMAIL = 'e2e-admin@mailstack.test';
-const ADMIN_PASSWORD = 'correct-horse-battery-staple-42';
-const MAILBOX_PASSWORD = 'cobalt-tangerine-42-quartz';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, MAILBOX_PASSWORD } from './support/credentials';
 
 /**
  * Phase-3 dashboard coverage: API key creation, a real send through the pipeline,

@@ -1,6 +1,6 @@
 import { createParamDecorator, SetMetadata } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
-import type { ApiKeyScope } from '@mailstack/contracts';
+import type { ApiKeyScope } from '@samail/contracts';
 import type { FastifyRequest } from 'fastify';
 
 export const SCOPES_KEY = 'apiKeyScopes';

@@ -1,7 +1,7 @@
 import { EnvValidationError, loadConfig, parseCorsOrigins } from './env';
 
 const baseEnv = {
-  DATABASE_URL: 'postgresql://mailstack:mailstack@localhost:5432/mailstack?schema=public',
+  DATABASE_URL: 'postgresql://samail:samail@localhost:5432/samail?schema=public',
   REDIS_URL: 'redis://localhost:6379',
   STALWART_ADMIN_PASSWORD: 'super-secret-password',
   STALWART_WEBHOOK_SECRET: '0123456789abcdef',

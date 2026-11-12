@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+#
+# Samail management entry point (Docker host only; no Node needed).
+#
+#   infra/scripts/samail status
+#   infra/scripts/samail logs [service...]
+#   infra/scripts/samail doctor
+#   infra/scripts/samail backup
+#   infra/scripts/samail update
+#   infra/scripts/samail reset-admin-password <email>
+#   infra/scripts/samail restore <backup-dir> --yes
+#
+# Set SAMAIL_ENV_FILE to use a file other than infra/.env.prod.
+# Everything runs through docker compose with that env file.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INFRA_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ENV_FILE="${SAMAIL_ENV_FILE:-${INFRA_DIR}/.env.prod}"
+BACKUP_ROOT="${INFRA_DIR}/backups"
+RETENTION="${BACKUP_RETENTION:-14}"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+[[ -f "${ENV_FILE}" ]] || die "missing ${ENV_FILE} — run infra/scripts/setup.sh first"
+
+compose() {
+  docker compose --env-file "${ENV_FILE}" -f "${INFRA_DIR}/docker-compose.prod.yml" "$@"
+}
+
+env_value() {
+  local line
+  line="$(grep -E "^$1=" "${ENV_FILE}" | head -n 1 || true)"
+  [[ -n "${line}" ]] || return 1
+  printf '%s' "${line#*=}"
+}
+
+POSTGRES_USER="$(env_value POSTGRES_USER || printf 'samail')"
+POSTGRES_DB="$(env_value POSTGRES_DB || printf 'samail')"
+
+wait_healthy() {
+  local service="$1" timeout="${2:-240}" elapsed=0 cid status
+  cid="$(compose ps -q "${service}" || true)"
+  [[ -n "${cid}" ]] || die "service ${service} is not running"
+
+  while (( elapsed < timeout )); do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}" 2>/dev/null || printf 'missing')"
+    case "${status}" in
+      healthy | running) return 0 ;;
+      unhealthy | exited | dead | missing) die "service ${service} is ${status}" ;;
+    esac
+    sleep 2
+    elapsed=$((elapsed + 2))
+  done
+  die "service ${service} did not become healthy within ${timeout}s"
+}
+
+cmd="${1:-help}"
+[[ $# -gt 0 ]] && shift
+
+case "${cmd}" in
+  status)
+    compose ps
+    ;;
+
+  logs)
+    compose logs -f --tail="${TAIL:-200}" "$@"
+    ;;
+
+  doctor)
+    failures=0
+    note() { say "  $*"; }
+    problem() { say "  PROBLEM: $*"; failures=$((failures + 1)); }
+
+    say "Samail doctor"
+    say ""
+    say "Docker"
+    docker info >/dev/null 2>&1 && note "daemon reachable" || problem "Docker daemon is not reachable"
+    docker compose version >/dev/null 2>&1 && note "compose v2 present" || problem "Docker Compose v2 missing"
+
+    say ""
+    say "Configuration"
+    for key in APP_DOMAIN MAIL_HOSTNAME POSTGRES_PASSWORD STALWART_DB_PASSWORD JWT_SECRET \
+      ENCRYPTION_KEY STALWART_WEBHOOK_SECRET STALWART_ADMIN_PASSWORD SETUP_TOKEN; do
+      value="$(env_value "${key}" || true)"
+      if [[ -z "${value}" || "${value}" == "change-me" ]]; then
+        problem "${key} is missing or still a placeholder"
+      fi
+    done
+    key_len="$(env_value ENCRYPTION_KEY | wc -c | tr -d ' ' || printf '0')"
+    [[ "${key_len}" -eq 64 ]] && note "ENCRYPTION_KEY length ok" || problem "ENCRYPTION_KEY must be 64 hex chars"
+
+    say ""
+    say "Services"
+    while read -r name state health; do
+      [[ -n "${name}" ]] || continue
+      if [[ "${health}" == "healthy" || ( -z "${health}" && "${state}" == "running" ) ]]; then
+        note "${name}: ${state}${health:+ (${health})}"
+      else
+        problem "${name}: ${state}${health:+ (${health})}"
+      fi
+    done < <(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null || true)
+
+    say ""
+    say "API"
+    if compose exec -T api node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+      note "application health endpoint ok"
+    else
+      problem "application health endpoint is not answering"
+    fi
+
+    if compose exec -T api node -e "fetch((process.env.STALWART_BASE_URL||'http://stalwart:8080')+'/healthz/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+      note "Stalwart readiness endpoint ok"
+    else
+      problem "Stalwart readiness endpoint is not answering"
+    fi
+
+    say ""
+    say "DNS (informational — public DNS is outside the stack's control)"
+    for host in "$(env_value APP_DOMAIN || true)" "$(env_value MAIL_HOSTNAME || true)"; do
+      [[ -n "${host}" ]] || continue
+      if getent hosts "${host}" >/dev/null 2>&1; then
+        note "${host} resolves: $(getent hosts "${host}" | head -n1 | awk '{print $1}')"
+      else
+        note "${host} does not resolve yet (expected until DNS records exist)"
+      fi
+    done
+
+    say ""
+    disk_free="$(df -Pk "${INFRA_DIR}" | awk 'NR==2 {print $4}')"
+    say "Disk free on the stack volume: $((disk_free / 1024)) MiB"
+
+    say ""
+    if (( failures > 0 )); then
+      die "${failures} problem(s) found"
+    fi
+    say "No problems found."
+    ;;
+
+  backup)
+    ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    dir="${BACKUP_ROOT}/${ts}"
+    mkdir -p "${dir}"
+    chmod 700 "${BACKUP_ROOT}" "${dir}"
+
+    say "==> Backing up to ${dir}"
+    compose exec -T postgres pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
+      --no-owner --clean --if-exists -Fc >"${dir}/samail.dump"
+    compose exec -T postgres pg_dump -U "${POSTGRES_USER}" -d stalwart \
+      --no-owner --clean --if-exists -Fc >"${dir}/stalwart.dump"
+
+    # The env file holds ENCRYPTION_KEY; without it the mailbox passwords and
+    # DKIM keys inside the dumps are unrecoverable.
+    install -m 600 "${ENV_FILE}" "${dir}/env.prod"
+
+    cat >"${dir}/MANIFEST.txt" <<EOF
+Samail backup ${ts}
+app database : samail.dump (pg_dump custom format)
+stalwart db  : stalwart.dump (pg_dump custom format)
+secrets      : env.prod (contains ENCRYPTION_KEY — keep this file secret)
+restore      : infra/scripts/samail restore ${dir} --yes
+EOF
+
+    say "==> Verifying dumps are readable"
+    compose exec -T postgres pg_restore --list <"${dir}/samail.dump" >/dev/null
+    compose exec -T postgres pg_restore --list <"${dir}/stalwart.dump" >/dev/null
+
+    say "==> Pruning backups older than the last ${RETENTION}"
+    ls -1dt "${BACKUP_ROOT}"/*/ 2>/dev/null | tail -n "+$((RETENTION + 1))" | while read -r old; do
+      rm -rf -- "${old}"
+    done
+
+    say "Backup complete: ${dir}"
+    ;;
+
+  restore)
+    dir="${1:-}"
+    shift || true
+    [[ -n "${dir}" && -d "${dir}" ]] || die "usage: samail restore <backup-dir> --yes"
+    [[ "${1:-}" == "--yes" ]] || die "restore overwrites the live databases; re-run with --yes"
+
+    say "==> Stopping the application and the mail server"
+    compose stop api web stalwart || true
+
+    say "==> Restoring the app database"
+    compose exec -T postgres pg_restore -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
+      --clean --if-exists --no-owner --role="${POSTGRES_USER}" --exit-on-error <"${dir}/samail.dump"
+
+    # Recreating the database is the only reliable way to guarantee that every
+    # object belongs to `stalwart` again. Restoring with --no-owner into an
+    # existing database creates objects as the connecting superuser, and
+    # Stalwart then fails with "permission denied for table".
+    say "==> Recreating the Stalwart database"
+    compose exec -T postgres psql -U "${POSTGRES_USER}" -d postgres -v ON_ERROR_STOP=1 \
+      -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'stalwart' AND pid <> pg_backend_pid();" \
+      -c "DROP DATABASE IF EXISTS stalwart;" \
+      -c "CREATE DATABASE stalwart OWNER stalwart;" >/dev/null
+    say "==> Restoring the Stalwart database"
+    compose exec -T postgres pg_restore -U "${POSTGRES_USER}" -d stalwart \
+      --no-owner --role=stalwart --exit-on-error <"${dir}/stalwart.dump"
+
+    say "==> Restoring the encryption key"
+    if [[ -f "${dir}/env.prod" ]]; then
+      cp "${ENV_FILE}" "${ENV_FILE}.before-restore.$(date -u +%Y%m%dT%H%M%SZ)"
+      install -m 600 "${dir}/env.prod" "${ENV_FILE}"
+      say "    env.prod replaced (previous copy kept next to it)"
+    else
+      say "    warning: backup has no env.prod — keeping the current ENCRYPTION_KEY."
+      say "    If the backup was made with a different key, mailbox passwords will not decrypt."
+    fi
+
+    say "==> Restarting"
+    compose up -d
+    wait_healthy api 180 || true
+    say "Restore finished. Verify a login and open a mailbox before deleting anything else."
+    ;;
+
+  update)
+    say "==> Building updated images"
+    compose build api web
+    say "==> Applying migrations"
+    compose run --rm migrate
+    say "==> Recreating the application containers"
+    compose up -d --no-deps api web
+    wait_healthy api 180
+    wait_healthy web 120
+    say "Update finished."
+    ;;
+
+  reset-admin-password)
+    email="${1:-}"
+    [[ -n "${email}" ]] || die "usage: samail reset-admin-password <email>"
+
+    say "==> Resetting the password for ${email} (no data is deleted)"
+    compose exec -T -w /app/apps/api -e RESET_EMAIL="${email}" api node -e '
+      const { PrismaClient } = require("@prisma/client");
+      const argon2 = require("argon2");
+      const crypto = require("node:crypto");
+      (async () => {
+        const prisma = new PrismaClient();
+        const email = (process.env.RESET_EMAIL || "").toLowerCase();
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) {
+          console.error("No user with that email address.");
+          process.exit(1);
+        }
+        const password = crypto.randomBytes(18).toString("base64url");
+        const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { passwordHash, tokenVersion: { increment: 1 }, isActive: true },
+        });
+        console.log(password);
+        await prisma.$disconnect();
+      })().catch(async (error) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+      });
+    ' | tail -n 1 | while read -r password; do
+      say ""
+      say "  New password for ${email}:"
+      say "    ${password}"
+      say ""
+      say "  Existing sessions were revoked. Change this password after signing in."
+    done
+    ;;
+
+  help | *)
+    sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    ;;
+esac

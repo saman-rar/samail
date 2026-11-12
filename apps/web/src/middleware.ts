@@ -10,6 +10,7 @@ const PROTECTED_PREFIXES = [
   '/logs',
   '/api-keys',
   '/webhooks',
+  '/audit',
   '/settings',
 ];
 
@@ -18,7 +19,7 @@ const PROTECTED_PREFIXES = [
  * `/api/v1/auth`, so it never reaches these paths. A missing hint means there is
  * no session to restore; the API still validates every token.
  */
-const SESSION_HINT_COOKIE = 'mailstack_session';
+const SESSION_HINT_COOKIE = 'samail_session';
 
 export function middleware(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;

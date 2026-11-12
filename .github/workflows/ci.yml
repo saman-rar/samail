@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '12.18.0'
+
+jobs:
+  quality:
+    name: Types, lint, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  integration:
+    name: API integration against Postgres, Redis and Stalwart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Write .env with generated secrets
+        run: |
+          cat > .env <<EOF
+          NODE_ENV=development
+          PORT=4000
+          LOG_LEVEL=info
+          DATABASE_URL="postgresql://samail:samail@localhost:5432/samail?schema=public"
+          TEST_DATABASE_URL="postgresql://samail:samail@localhost:5432/samail_test?schema=public"
+          REDIS_URL="redis://localhost:6379"
+          APP_BASE_URL="http://localhost:4000"
+          WEB_BASE_URL="http://localhost:3100"
+          CORS_ORIGINS="http://localhost:3100,http://localhost:3000"
+          STALWART_BASE_URL="http://localhost:8080"
+          STALWART_ADMIN_USER=admin
+          STALWART_ADMIN_PASSWORD=$(openssl rand -hex 16)
+          STALWART_WEBHOOK_SECRET=$(openssl rand -hex 32)
+          MAIL_HOSTNAME=mail.localtest.me
+          JWT_SECRET=$(openssl rand -hex 32)
+          ENCRYPTION_KEY=$(openssl rand -hex 32)
+          EOF
+          cat .env | sed 's/=.*/=***/'
+
+      - name: Start Postgres, Redis and Stalwart
+        run: docker compose --env-file .env -f infra/docker-compose.yml up -d postgres redis stalwart
+
+      - name: Wait for Stalwart
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/healthz/live >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker compose --env-file .env -f infra/docker-compose.yml logs --tail 100 stalwart
+          exit 1
+
+      - name: Create the test database
+        run: |
+          docker compose --env-file .env -f infra/docker-compose.yml exec -T postgres \
+            psql -U samail -d postgres -c 'CREATE DATABASE samail_test;'
+          DATABASE_URL="postgresql://samail:samail@localhost:5432/samail_test?schema=public" \
+            pnpm --filter @samail/api db:deploy
+
+      - name: Configure Stalwart (listeners and webhook)
+        run: node infra/scripts/stalwart-configure.mjs
+
+      - name: Integration suite
+        run: pnpm --filter @samail/api test:integration
+
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker-compose.yml logs --tail 200
+
+  e2e:
+    name: Browser end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Write .env with generated secrets
+        run: |
+          cat > .env <<EOF
+          NODE_ENV=development
+          PORT=4000
+          LOG_LEVEL=info
+          DATABASE_URL="postgresql://samail:samail@localhost:5432/samail?schema=public"
+          TEST_DATABASE_URL="postgresql://samail:samail@localhost:5432/samail_test?schema=public"
+          REDIS_URL="redis://localhost:6379"
+          APP_BASE_URL="http://localhost:4000"
+          WEB_BASE_URL="http://localhost:3100"
+          CORS_ORIGINS="http://localhost:3100,http://localhost:3000"
+          NEXT_PUBLIC_API_URL="http://localhost:4000"
+          STALWART_BASE_URL="http://localhost:8080"
+          STALWART_ADMIN_USER=admin
+          STALWART_ADMIN_PASSWORD=$(openssl rand -hex 16)
+          STALWART_WEBHOOK_SECRET=$(openssl rand -hex 32)
+          MAIL_HOSTNAME=mail.localtest.me
+          JWT_SECRET=$(openssl rand -hex 32)
+          ENCRYPTION_KEY=$(openssl rand -hex 32)
+          EOF
+
+      - name: Start the stack
+        run: docker compose --env-file .env -f infra/docker-compose.yml up -d
+
+      - name: Wait for Stalwart
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/healthz/live >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          node infra/scripts/stalwart-configure.mjs
+
+      - run: pnpm build
+
+      - name: Apply migrations
+        run: pnpm --filter @samail/api db:deploy
+
+      - name: Install Chromium
+        run: pnpm --filter @samail/web exec playwright install --with-deps chromium
+
+      # Playwright starts the API and the web server itself (see
+      # apps/web/playwright.config.ts); the phase-2 spec creates the superadmin
+      # through the setup wizard when the database is empty.
+      - name: Browser suite
+        working-directory: apps/web
+        env:
+          E2E_ADMIN_EMAIL: ci-admin@samail.test
+          E2E_ADMIN_PASSWORD: ci-superadmin-password-42
+        run: pnpm test:e2e
+
+      - name: Upload the report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/test-results
+          retention-days: 7

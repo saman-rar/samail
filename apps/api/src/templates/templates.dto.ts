@@ -1,4 +1,4 @@
-import { CreateTemplateRequestSchema, UpdateTemplateRequestSchema } from '@mailstack/contracts';
+import { CreateTemplateRequestSchema, UpdateTemplateRequestSchema } from '@samail/contracts';
 import { createZodDto } from 'nestjs-zod';
 
 export class CreateTemplateDto extends createZodDto(CreateTemplateRequestSchema) {}

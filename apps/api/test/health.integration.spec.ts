@@ -1,5 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { HealthResponseSchema } from '@mailstack/contracts';
+import { HealthResponseSchema } from '@samail/contracts';
 
 import { createApp } from '../src/app.factory';
 import { loadEnvFiles } from '../src/config/env-file';
@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config/env';
 
 /**
  * Runs against a real PostgreSQL instance (see `.env`: DATABASE_URL must point
- * at the mailstack database, not Stalwart's).
+ * at the samail database, not Stalwart's).
  */
 describe('GET /health (integration, real PostgreSQL)', () => {
   let app: NestFastifyApplication;
@@ -43,7 +43,7 @@ describe('GET /health (integration, real PostgreSQL)', () => {
     expect(document.statusCode).toBe(200);
     expect(document.json()).toMatchObject({
       openapi: expect.stringContaining('3.'),
-      info: { title: 'Mailstack API' },
+      info: { title: 'Samail API' },
     });
 
     const ui = await app.inject({ method: 'GET', url: '/api/docs' });

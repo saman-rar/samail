@@ -18,6 +18,7 @@ test-results/
 .env
 .env.*
 !.env.example
+!**/.env.prod.example
 
 # logs and OS noise
 *.log
@@ -30,3 +31,5 @@ infra/stalwart/etc/*
 !infra/stalwart/etc/.gitkeep
 infra/stalwart/data/
 infra/postgres/data/
+# backups contain env.prod (ENCRYPTION_KEY) — never commit them
+infra/backups/

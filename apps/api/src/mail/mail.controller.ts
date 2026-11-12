@@ -1,11 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type {
-  Message,
-  MessageDetail,
-  SendMailRequest,
-  SendMailResponse,
-} from '@mailstack/contracts';
+import type { Message, MessageDetail, SendMailRequest, SendMailResponse } from '@samail/contracts';
 
 import { ApiKeyGuard } from '../api-keys/api-key.guard';
 import { ApiKeyScopeGuard } from '../api-keys/api-key-scope.guard';

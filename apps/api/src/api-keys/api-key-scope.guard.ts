@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { ApiKeyScope } from '@mailstack/contracts';
+import type { ApiKeyScope } from '@samail/contracts';
 
 import { hasScopes } from './api-key.crypto';
 import { SCOPES_KEY } from './api-key.decorators';

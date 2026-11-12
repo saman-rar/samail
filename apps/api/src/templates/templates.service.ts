@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PreviewTemplateResponse, Template as ContractTemplate } from '@mailstack/contracts';
+import type { PreviewTemplateResponse, Template as ContractTemplate } from '@samail/contracts';
 import type { Template } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';

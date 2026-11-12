@@ -1,9 +1,14 @@
 import { HttpException } from '@nestjs/common';
 
+import type { AppConfig } from '../config/env';
 import type { MailService } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { RateLimitService } from '../redis/rate-limit.service';
-import { OtpService, hashOtp } from './otp.service';
+import { OtpService, deriveOtpKey, hashOtp } from './otp.service';
+
+const ENCRYPTION_KEY = 'a'.repeat(64);
+const OTP_KEY = deriveOtpKey(ENCRYPTION_KEY);
+const CONFIG = { encryptionKey: ENCRYPTION_KEY } as AppConfig;
 
 interface OtpRecord {
   id: string;
@@ -20,6 +25,7 @@ function createService(
   options: {
     record?: OtpRecord | null;
     allowed?: boolean;
+    claimLost?: boolean;
   } = {},
 ) {
   const prisma = {
@@ -29,10 +35,8 @@ function createService(
         ...data,
       })),
       findFirst: jest.fn(async () => options.record ?? null),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-        ...options.record,
-        ...data,
-      })),
+      // Atomic single-use update: default means "this caller won the claim".
+      updateMany: jest.fn(async () => ({ count: options.claimLost === true ? 0 : 1 })),
     },
   } as unknown as PrismaService;
 
@@ -48,7 +52,7 @@ function createService(
     })),
   } as unknown as RateLimitService;
 
-  return { service: new OtpService(prisma, mail, rateLimit), prisma, mail, rateLimit };
+  return { service: new OtpService(prisma, mail, rateLimit, CONFIG), prisma, mail, rateLimit };
 }
 
 const PROJECT = 'proj_1';
@@ -67,6 +71,7 @@ describe('OtpService', () => {
       data: { codeHash: string; recipient: string; maxAttempts: number };
     };
     expect(createArgs.data.recipient).toBe(RECIPIENT);
+    // HMAC-SHA256 hex digest, not a bare hash.
     expect(createArgs.data.codeHash).toMatch(/^[0-9a-f]{64}$/);
     expect(createArgs.data.maxAttempts).toBe(5);
 
@@ -101,7 +106,7 @@ describe('OtpService', () => {
         id: 'otp_1',
         projectId: PROJECT,
         recipient: RECIPIENT,
-        codeHash: hashOtp(PROJECT, RECIPIENT, '123456'),
+        codeHash: hashOtp(OTP_KEY, PROJECT, RECIPIENT, '123456'),
         attempts: 5,
         maxAttempts: 5,
         expiresAt: new Date(Date.now() + 60_000),
@@ -112,7 +117,7 @@ describe('OtpService', () => {
     await expect(service.verify(PROJECT, { to: RECIPIENT, code: '123456' })).resolves.toEqual({
       verified: false,
     });
-    expect(prisma.otpCode.update).not.toHaveBeenCalled();
+    expect(prisma.otpCode.updateMany).not.toHaveBeenCalled();
   });
 
   it('consumes the code on success and counts failed attempts', async () => {
@@ -120,7 +125,7 @@ describe('OtpService', () => {
       id: 'otp_1',
       projectId: PROJECT,
       recipient: RECIPIENT,
-      codeHash: hashOtp(PROJECT, RECIPIENT, '654321'),
+      codeHash: hashOtp(OTP_KEY, PROJECT, RECIPIENT, '654321'),
       attempts: 0,
       maxAttempts: 5,
       expiresAt: new Date(Date.now() + 60_000),
@@ -131,7 +136,7 @@ describe('OtpService', () => {
 
     const wrong = await service.verify(PROJECT, { to: RECIPIENT, code: '111111' });
     expect(wrong.verified).toBe(false);
-    const wrongUpdate = (prisma.otpCode.update as jest.Mock).mock.calls[0]![0] as {
+    const wrongUpdate = (prisma.otpCode.updateMany as jest.Mock).mock.calls[0]![0] as {
       data: { attempts: { increment: number }; consumedAt?: Date };
     };
     expect(wrongUpdate.data.attempts).toEqual({ increment: 1 });
@@ -139,9 +144,56 @@ describe('OtpService', () => {
 
     const right = await service.verify(PROJECT, { to: RECIPIENT, code: '654321' });
     expect(right.verified).toBe(true);
-    const rightUpdate = (prisma.otpCode.update as jest.Mock).mock.calls[1]![0] as {
+    const rightUpdate = (prisma.otpCode.updateMany as jest.Mock).mock.calls[1]![0] as {
       data: { consumedAt?: Date };
     };
     expect(rightUpdate.data.consumedAt).toBeInstanceOf(Date);
+  });
+
+  it('reports failure when a concurrent verification already consumed the code', async () => {
+    const record: OtpRecord = {
+      id: 'otp_1',
+      projectId: PROJECT,
+      recipient: RECIPIENT,
+      codeHash: hashOtp(OTP_KEY, PROJECT, RECIPIENT, '654321'),
+      attempts: 0,
+      maxAttempts: 5,
+      expiresAt: new Date(Date.now() + 60_000),
+      consumedAt: null,
+    };
+
+    // The conditional UPDATE matched zero rows: another request won the claim.
+    const { service } = createService({ record, claimLost: true });
+
+    await expect(service.verify(PROJECT, { to: RECIPIENT, code: '654321' })).resolves.toEqual({
+      verified: false,
+    });
+  });
+});
+
+describe('OTP key derivation', () => {
+  it('derives a 32-byte key that changes with ENCRYPTION_KEY', () => {
+    expect(OTP_KEY).toHaveLength(32);
+    expect(deriveOtpKey('b'.repeat(64)).equals(OTP_KEY)).toBe(false);
+  });
+
+  it('does not verify a code hashed under a different key', async () => {
+    const otherKey = deriveOtpKey('b'.repeat(64));
+    const { service } = createService({
+      record: {
+        id: 'otp_1',
+        projectId: PROJECT,
+        recipient: RECIPIENT,
+        codeHash: hashOtp(otherKey, PROJECT, RECIPIENT, '123456'),
+        attempts: 0,
+        maxAttempts: 5,
+        expiresAt: new Date(Date.now() + 60_000),
+        consumedAt: null,
+      },
+    });
+
+    await expect(service.verify(PROJECT, { to: RECIPIENT, code: '123456' })).resolves.toEqual({
+      verified: false,
+    });
   });
 });

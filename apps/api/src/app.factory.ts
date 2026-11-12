@@ -4,13 +4,15 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import fastifyCookie from '@fastify/cookie';
+import fastifyHelmet from '@fastify/helmet';
 import { Logger } from 'nestjs-pino';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { MAILSTACK_VERSION } from './common/version';
+import { SAMAIL_VERSION } from './common/version';
 import type { AppConfig } from './config/env';
+import { ConfiguredIoAdapter } from './webmail/mail-io.adapter';
 
 /**
  * Builds the Nest application without listening. Exported separately so tests
@@ -19,11 +21,34 @@ import type { AppConfig } from './config/env';
 export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.register(config),
-    new FastifyAdapter({ trustProxy: true, bodyLimit: 1_048_576 }),
+    new FastifyAdapter({ trustProxy: config.http.trustProxy, bodyLimit: 1_048_576 }),
     { bufferLogs: true },
   );
 
   await app.register(fastifyCookie as unknown as Parameters<NestFastifyApplication['register']>[0]);
+  // Security headers for every response. CSP is disabled: this is a JSON API and
+  // Swagger UI loads its own assets, so a policy here would only break the docs.
+  await app.register(
+    fastifyHelmet as unknown as Parameters<NestFastifyApplication['register']>[0],
+    {
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    },
+  );
+
+  // Socket.IO serves its handshake from its own server; CORS has to be handed to
+  // the adapter or browser origins outside Fastify's allow-list are blocked.
+  app.useWebSocketAdapter(new ConfiguredIoAdapter(app, config));
+
+  // Attachment uploads are raw bytes, not JSON. Registered on the underlying
+  // instance because Nest's body handling would otherwise reject the request
+  // with 415 before it reaches the controller.
+  const instance = app.getHttpAdapter().getInstance();
+  instance.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 },
+    (_request, body, done) => done(null, body),
+  );
 
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix('api/v1', {
@@ -37,11 +62,11 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   app.enableShutdownHooks();
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Mailstack API')
+    .setTitle('Samail API')
     .setDescription(
       'Control-plane API for projects, domains, mailboxes, templates, the mail pipeline and webmail.',
     )
-    .setVersion(MAILSTACK_VERSION)
+    .setVersion(SAMAIL_VERSION)
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'bearer')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'api-key')
     .build();

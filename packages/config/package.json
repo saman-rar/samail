@@ -1,9 +1,9 @@
 {
-  "name": "@mailstack/config",
+  "name": "@samail/config",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared TypeScript, ESLint and Prettier configuration for the mailstack monorepo.",
+  "description": "Shared TypeScript, ESLint and Prettier configuration for the samail monorepo.",
   "files": [
     "tsconfig",
     "eslint",

@@ -16,7 +16,7 @@ environment-bound and must be re-run on a Docker host before phase 2 starts — 
 - `pnpm` workspaces + Turborepo 2 with the `tasks` key; `typecheck`, `lint`, `test`, `build`,
   `test:integration`, `dev` pipelines, caching and dependency ordering.
 - TypeScript 5.9 strict everywhere (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`).
-- `@mailstack/config` ships the tsconfig presets (`base`, `library`, `nest`, `next`) plus ESLint 9
+- `@samail/config` ships the tsconfig presets (`base`, `library`, `nest`, `next`) plus ESLint 9
   flat-config presets (`base`, `nest`, `nextApp`) and the shared Prettier config.
 
 ### `apps/api` (NestJS 10 + Fastify 4)
@@ -54,12 +54,12 @@ environment-bound and must be re-run on a Docker host before phase 2 starts — 
 
 ### Packages
 
-- `@mailstack/contracts` — Zod schemas + inferred types for `HealthResponse` and `ApiError`, with
+- `@samail/contracts` — Zod schemas + inferred types for `HealthResponse` and `ApiError`, with
   tests covering status enums, ISO timestamps and negative latency.
-- `@mailstack/sdk` — `MailstackClient` (base URL normalisation, `x-api-key` header, timeout via
-  `AbortSignal`, injectable fetch) and `MailstackApiError` mapping HTTP/network/schema failures onto
+- `@samail/sdk` — `SamailClient` (base URL normalisation, `x-api-key` header, timeout via
+  `AbortSignal`, injectable fetch) and `SamailApiError` mapping HTTP/network/schema failures onto
   stable codes (`RATE_LIMITED`, `NETWORK_ERROR`, `INVALID_RESPONSE`, …).
-- `@mailstack/templates` — react-email base layout, OTP and notification templates plus
+- `@samail/templates` — react-email base layout, OTP and notification templates plus
   `renderTemplate()` / `renderTemplateText()`.
 
 ### Infra
@@ -128,7 +128,7 @@ docker compose -f infra/docker-compose.yml ps        # expect 3 × healthy
 
 ### Bugs found and fixed during verification
 
-- `@mailstack/config`'s `exports` pattern mapped `library.json` → `library.json.json`, silently
+- `@samail/config`'s `exports` pattern mapped `library.json` → `library.json.json`, silently
   breaking every `extends` (hundreds of misleading `esModuleInterop`/`target` errors). Fixed.
 - `nestjs-pino` registers its middleware on `'*'`, which Fastify 4's path-to-regexp 6 rejects
   (`Unexpected MODIFIER`). Fixed by `forRoutes: [{ path: '(.*)', method: RequestMethod.ALL }]` —
@@ -176,8 +176,8 @@ No Radix primitives yet: phase 1 only needs static components, so none were adde
 
 - Docker is not installed on this host, hence the unverified items above.
 - Integration tests ran against a throwaway PostgreSQL 18 cluster on port **55432**
-  (`initdb` + `postgres.exe -D %TEMP%\mailstack-pgdata -p 55432`, trust auth). It is still running;
-  stop it with `pg_ctl -D %TEMP%\mailstack-pgdata stop` or by ending that `postgres.exe`.
+  (`initdb` + `postgres.exe -D %TEMP%\Samail-pgdata -p 55432`, trust auth). It is still running;
+  stop it with `pg_ctl -D %TEMP%\Samail-pgdata stop` or by ending that `postgres.exe`.
   `pg_ctl start` itself fails on this host with shared-memory error 487, so the server was started
   directly — an environment quirk, unrelated to the repo.
 - Prisma's schema engine could not be spawned from the pnpm store path on this host (`ENOENT`

@@ -1,5 +1,5 @@
 {
-  "name": "@mailstack/templates",
+  "name": "@samail/templates",
   "version": "0.1.0",
   "private": true,
   "description": "react-email templates (base layout, OTP, notification) and the render helper used by the mail pipeline.",
@@ -31,7 +31,7 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@mailstack/config": "workspace:*",
+    "@samail/config": "workspace:*",
     "@types/react": "19.3.0",
     "eslint": "9.39.5",
     "react": "19.3.1",

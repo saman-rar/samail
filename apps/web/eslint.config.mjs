@@ -1,3 +1,3 @@
-import { nextApp } from '@mailstack/config/eslint';
+import { nextApp } from '@samail/config/eslint';
 
 export default nextApp({ tsconfigRootDir: import.meta.dirname });

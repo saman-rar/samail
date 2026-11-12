@@ -1,5 +1,5 @@
 {
-  "extends": "@mailstack/config/tsconfig/library.json",
+  "extends": "@samail/config/tsconfig/library.json",
   "compilerOptions": {
     "rootDir": "./src",
     "outDir": "./dist",

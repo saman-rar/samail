@@ -5,7 +5,7 @@ import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, Globe, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import type { Domain, Project } from '@mailstack/contracts';
+import type { Domain, Project } from '@samail/contracts';
 
 import { ProjectPicker } from '@/components/project-picker';
 import { QueryState } from '@/components/query-state';

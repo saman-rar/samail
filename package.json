@@ -1,5 +1,5 @@
 {
-  "name": "mailstack",
+  "name": "samail",
   "version": "0.1.0",
   "private": true,
   "description": "Self-hosted, multi-tenant mail platform: transactional email API, webmail, and IMAP/SMTP on your own server.",
@@ -18,17 +18,17 @@
     "test:integration": "turbo run test:integration",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "db:generate": "pnpm --filter @mailstack/api db:generate",
-    "db:migrate": "pnpm --filter @mailstack/api db:migrate",
-    "db:deploy": "pnpm --filter @mailstack/api db:deploy",
-    "db:studio": "pnpm --filter @mailstack/api db:studio",
+    "db:generate": "pnpm --filter @samail/api db:generate",
+    "db:migrate": "pnpm --filter @samail/api db:migrate",
+    "db:deploy": "pnpm --filter @samail/api db:deploy",
+    "db:studio": "pnpm --filter @samail/api db:studio",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:ps": "docker compose -f infra/docker-compose.yml ps",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f"
   },
   "devDependencies": {
-    "@mailstack/config": "workspace:*",
+    "@samail/config": "workspace:*",
     "prettier": "3.9.10",
     "turbo": "2.11.10",
     "typescript": "5.9.3"

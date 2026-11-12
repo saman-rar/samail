@@ -5,7 +5,7 @@ import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FileCode, Save } from 'lucide-react';
-import type { PreviewTemplateResponse, Project, Template } from '@mailstack/contracts';
+import type { PreviewTemplateResponse, Project, Template } from '@samail/contracts';
 
 import { ProjectPicker } from '@/components/project-picker';
 import { QueryState } from '@/components/query-state';
@@ -19,7 +19,7 @@ import { apiFetch, ApiRequestError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
 const SAMPLE_VALUES: Record<string, string> = {
-  appName: 'Mailstack',
+  appName: 'Samail',
   code: '428913',
   expiresInMinutes: '5',
   title: 'Deploy finished',

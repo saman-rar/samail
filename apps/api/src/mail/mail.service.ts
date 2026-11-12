@@ -5,11 +5,13 @@ import type {
   MessageStatus,
   SendMailRequest,
   SendMailResponse,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import type { Domain, Message, MessageEvent, Prisma, Template } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { EncryptionService } from '../common/security/encryption.service';
+import { WebhookDispatcher } from '../outbound-webhooks/webhook-dispatcher.service';
+import type { WebhookEvent } from '../outbound-webhooks/webhook-events';
 import { ProjectsService } from '../projects/projects.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { DEFAULT_VARIABLES } from '../templates/builtin-templates';
@@ -37,6 +39,14 @@ export interface MessageFilters {
 
 type MessageWithEvents = Message & { events?: MessageEvent[]; template?: Template | null };
 
+/** Status transitions that external subscribers care about. */
+const STATUS_WEBHOOK_EVENTS: Partial<Record<MessageStatus, WebhookEvent>> = {
+  SENT: 'message.sent',
+  DELIVERED: 'message.delivered',
+  BOUNCED: 'message.bounced',
+  FAILED: 'message.failed',
+};
+
 @Injectable()
 export class MailService {
   constructor(
@@ -46,6 +56,7 @@ export class MailService {
     private readonly transport: MailTransportService,
     private readonly encryption: EncryptionService,
     private readonly queue: MailQueue,
+    private readonly webhooks: WebhookDispatcher,
   ) {}
 
   async send(actor: MailActor, input: SendMailRequest): Promise<SendMailResponse> {
@@ -114,6 +125,13 @@ export class MailService {
     });
 
     await this.queue.enqueue(message.id);
+    await this.webhooks.dispatch(actor.projectId, 'message.queued', {
+      messageId: message.id,
+      messageIdHeader: messageId,
+      from: message.fromAddress,
+      to,
+      subject,
+    });
 
     return { id: message.id, status: 'QUEUED', messageId };
   }
@@ -195,6 +213,42 @@ export class MailService {
           ? { error: input.detail ?? null }
           : {}),
       },
+    });
+
+    await this.dispatchStatus(input.messageId, input.status, input.detail ?? null);
+  }
+
+  /** Mirrors a status transition onto the project's outbound webhooks. */
+  private async dispatchStatus(
+    messageId: string,
+    status: MessageStatus,
+    detail: string | null,
+  ): Promise<void> {
+    const event = STATUS_WEBHOOK_EVENTS[status];
+    if (!event) return;
+
+    const message = await this.prisma.message.findUnique({
+      where: { id: messageId },
+      select: {
+        id: true,
+        projectId: true,
+        fromAddress: true,
+        to: true,
+        subject: true,
+        messageId: true,
+        status: true,
+      },
+    });
+    if (!message) return;
+
+    await this.webhooks.dispatch(message.projectId, event, {
+      messageId: message.id,
+      messageIdHeader: message.messageId,
+      from: message.fromAddress,
+      to: message.to,
+      subject: message.subject,
+      status: message.status,
+      detail,
     });
   }
 

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type * as React from 'react';
-import type { AuthResponse, SetupRequest, UserSummary } from '@mailstack/contracts';
+import type { AuthResponse, SetupRequest, UserSummary } from '@samail/contracts';
 
 import { apiFetch, refreshSession, setAccessToken, type ApiRequestError } from '@/lib/api-client';
 

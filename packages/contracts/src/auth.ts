@@ -16,6 +16,8 @@ export type UserSummary = z.infer<typeof UserSummarySchema>;
 
 export const SetupStatusResponseSchema = z.object({
   requiresSetup: z.boolean(),
+  /** True when the server requires the installer's one-time setup token. */
+  requiresSetupToken: z.boolean().default(false),
 });
 export type SetupStatusResponse = z.infer<typeof SetupStatusResponseSchema>;
 
@@ -23,6 +25,11 @@ export const SetupRequestSchema = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.email(),
   password: z.string().min(10, 'must be at least 10 characters').max(200),
+  /**
+   * One-time token printed by the installer (`infra/scripts/setup.sh`).
+   * Required when the server sets SETUP_TOKEN (always in production).
+   */
+  setupToken: z.string().min(1).max(200).optional(),
 });
 export type SetupRequest = z.infer<typeof SetupRequestSchema>;
 

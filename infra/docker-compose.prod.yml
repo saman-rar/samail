@@ -1,0 +1,244 @@
+# Production stack: Postgres, Redis, Stalwart, API, web, Caddy.
+#
+#   cp infra/.env.prod.example infra/.env.prod
+#   infra/scripts/setup.sh                     # fills .env.prod with random secrets
+#   infra/scripts/install.sh                   # seeds, configures, restarts, starts
+#
+# Differences from the development stack:
+#   * Postgres and Redis publish no ports — only the compose network reaches them.
+#   * The API and web are built from this repo and never published directly;
+#     Caddy is the only HTTP entry point and terminates TLS.
+#   * Stalwart keeps its state in production-only named volumes, so a dev stack
+#     running from this same checkout can never share its config or data.
+#   * Stalwart bootstraps from a declarative config.json (seeded below), not the
+#     interactive wizard.
+#   * Mail ports stay published on the host because MX/IMAP clients connect to them.
+
+name: samail-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-samail}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-samail}
+      # Read by postgres/init/01-stalwart-db.sh when it creates the role.
+      STALWART_DB_PASSWORD: ${STALWART_DB_PASSWORD:?set STALWART_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-samail} -d ${POSTGRES_DB:-samail}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Writes the declarative Stalwart data-store config into the (initially empty)
+  # etc volume. Never overwrites an existing config, so restarts are harmless.
+  stalwart-seed:
+    image: alpine:3.20
+    restart: 'no'
+    command:
+      [
+        'sh',
+        '-c',
+        'if [ ! -f /etc/stalwart/config.json ]; then cp /seed/config.json /etc/stalwart/config.json; fi',
+      ]
+    volumes:
+      - ./stalwart/config.prod.json:/seed/config.json:ro
+      - stalwart-etc:/etc/stalwart
+
+  stalwart:
+    image: stalwartlabs/stalwart:v1.1.0
+    restart: unless-stopped
+    init: true
+    hostname: ${MAIL_HOSTNAME:?set MAIL_HOSTNAME in .env.prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      stalwart-seed:
+        condition: service_completed_successfully
+    environment:
+      STALWART_RECOVERY_ADMIN: 'admin:${STALWART_ADMIN_PASSWORD:?set STALWART_ADMIN_PASSWORD in .env.prod}'
+      STALWART_HOSTNAME: ${MAIL_HOSTNAME}
+      STALWART_PUBLIC_URL: https://${MAIL_HOSTNAME}
+      STALWART_DB_PASSWORD: ${STALWART_DB_PASSWORD:?set STALWART_DB_PASSWORD}
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+    ports:
+      - '${SMTP_PORT:-25}:25'
+      - '${SUBMISSION_PORT:-587}:587'
+      - '${SUBMISSIONS_PORT:-465}:465'
+      - '${IMAPS_PORT:-993}:993'
+      - '${SIEVE_PORT:-4190}:4190'
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'curl -fsSk https://127.0.0.1:443/healthz/live || curl -fsS http://127.0.0.1:8080/healthz/live || exit 1',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # One-shot Stalwart management: creates the 587 submission listener and the
+  # delivery webhook. v1.1.0 loads both at startup, so install.sh restarts
+  # Stalwart after this succeeds. Run on demand:
+  #   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.prod \
+  #     run --rm stalwart-init
+  stalwart-init:
+    image: samail/api:${SAMAIL_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    profiles: ['tools']
+    restart: 'no'
+    depends_on:
+      stalwart:
+        condition: service_healthy
+    environment:
+      STALWART_BASE_URL: http://stalwart:8080
+      STALWART_ADMIN_USER: ${STALWART_ADMIN_USER:-admin}
+      STALWART_ADMIN_PASSWORD: ${STALWART_ADMIN_PASSWORD:?set STALWART_ADMIN_PASSWORD}
+      STALWART_WEBHOOK_SECRET: ${STALWART_WEBHOOK_SECRET:?set STALWART_WEBHOOK_SECRET}
+      STALWART_WEBHOOK_URL: http://api:4000/api/v1/webhooks/stalwart
+    entrypoint: ['node', 'infra/scripts/stalwart-configure.mjs', '--no-restart']
+
+  migrate:
+    image: samail/api:${SAMAIL_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-samail}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samail}?schema=public
+    command: ['pnpm', '--filter', '@samail/api', 'db:deploy']
+
+  api:
+    image: samail/api:${SAMAIL_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      stalwart:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      DATABASE_URL: postgresql://${POSTGRES_USER:-samail}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-samail}?schema=public
+      REDIS_URL: redis://redis:6379
+      APP_BASE_URL: ${APP_BASE_URL:-https://${APP_DOMAIN}}
+      WEB_BASE_URL: ${WEB_BASE_URL:-https://${APP_DOMAIN}}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${APP_DOMAIN}}
+      STALWART_BASE_URL: http://stalwart:8080
+      # Submission goes to the mail server over the compose network. The
+      # certificate is issued for MAIL_HOSTNAME, not for "stalwart", so this
+      # internal hop accepts it; nothing outside the bridge network is trusted.
+      SMTP_HOST: stalwart
+      SMTP_PORT: '587'
+      SMTP_SECURE: 'false'
+      SMTP_ALLOW_INVALID_CERTS: 'true'
+      STALWART_ADMIN_USER: ${STALWART_ADMIN_USER:-admin}
+      STALWART_ADMIN_PASSWORD: ${STALWART_ADMIN_PASSWORD}
+      STALWART_WEBHOOK_SECRET: ${STALWART_WEBHOOK_SECRET}
+      MAIL_HOSTNAME: ${MAIL_HOSTNAME}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env.prod}
+      # Gate I: the one-time token the first-run wizard requires.
+      SETUP_TOKEN: ${SETUP_TOKEN:?set SETUP_TOKEN in .env.prod}
+      # Gate H: only the Docker bridge (Caddy) may set X-Forwarded-For.
+      TRUST_PROXY: ${TRUST_PROXY:-172.16.0.0/12}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    image: samail/web:${SAMAIL_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Same-origin by default: the browser talks to Caddy, which routes
+        # /api/* to the API. Images are therefore reusable across domains.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      API_INTERNAL_URL: http://api:4000
+    healthcheck:
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+      api:
+        condition: service_started
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env.prod}
+      MAIL_HOSTNAME: ${MAIL_HOSTNAME}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env.prod}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  postgres-data:
+    name: samail_prod_postgres-data
+  redis-data:
+    name: samail_prod_redis-data
+  stalwart-etc:
+    name: samail_prod_stalwart-etc
+  stalwart-data:
+    name: samail_prod_stalwart-data
+  caddy-data:
+    name: samail_prod_caddy-data
+  caddy-config:
+    name: samail_prod_caddy-config

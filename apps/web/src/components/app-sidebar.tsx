@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { NAV_SECTIONS, SETTINGS_ITEM } from '@/lib/navigation';
 import type { NavItem } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
-import { BUILD_PHASE, MAILSTACK_VERSION } from '@/lib/version';
+import { BUILD_PHASE, SAMAIL_VERSION } from '@/lib/version';
 
 const ROW_BASE =
   'group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors';
@@ -59,7 +59,7 @@ export function AppSidebar(): React.JSX.Element {
           <Mail className="size-4" aria-hidden />
         </div>
         <div className="leading-tight">
-          <div className="text-sm font-semibold tracking-tight">Mailstack</div>
+          <div className="text-sm font-semibold tracking-tight">Samail</div>
           <div className="text-[11px] text-muted-foreground">Self-hosted mail platform</div>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function AppSidebar(): React.JSX.Element {
         <NavRow item={SETTINGS_ITEM} active={pathname === SETTINGS_ITEM.href} />
         <div className="flex items-center justify-between px-2.5 pt-2 text-[11px] text-muted-foreground">
           <span>{BUILD_PHASE}</span>
-          <span className="font-mono">v{MAILSTACK_VERSION}</span>
+          <span className="font-mono">v{SAMAIL_VERSION}</span>
         </div>
       </div>
     </aside>

@@ -1,9 +1,9 @@
 import type { CookieSerializeOptions } from '@fastify/cookie';
-import type { AuthResponse, UserSummary } from '@mailstack/contracts';
+import type { AuthResponse, UserSummary } from '@samail/contracts';
 
 import type { AppConfig } from '../config/env';
 
-export const REFRESH_COOKIE_NAME = 'mailstack_refresh';
+export const REFRESH_COOKIE_NAME = 'samail_refresh';
 
 /**
  * Non-sensitive routing hint. The refresh cookie is httpOnly *and* scoped to
@@ -11,7 +11,7 @@ export const REFRESH_COOKIE_NAME = 'mailstack_refresh';
  * therefore uses this flag to decide whether a session might exist. It carries
  * no secret — the API still validates the refresh token on every exchange.
  */
-export const SESSION_HINT_COOKIE_NAME = 'mailstack_session';
+export const SESSION_HINT_COOKIE_NAME = 'samail_session';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;

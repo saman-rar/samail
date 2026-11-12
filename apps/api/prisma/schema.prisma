@@ -75,6 +75,7 @@ model Project {
   templates Template[]
   messages  Message[]
   otpCodes  OtpCode[]
+  webhookEndpoints WebhookEndpoint[]
 
   @@map("projects")
 }
@@ -309,4 +310,87 @@ model OtpCode {
 
   @@index([projectId, recipient, createdAt])
   @@map("otp_codes")
+}
+
+/// Outbound webhook endpoint: one URL per project, subscribed to a set of events.
+model WebhookEndpoint {
+  id          String   @id @default(cuid())
+  projectId   String
+  url         String
+  /// AES-256-GCM encrypted signing secret; the plaintext is shown once on create.
+  secret      String
+  description String?
+  events      String[] @default([])
+  isActive    Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project    Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@unique([projectId, url])
+  @@index([projectId, isActive])
+  @@map("webhook_endpoints")
+}
+
+/// Delivery history for an endpoint: one row per event, updated on every attempt.
+model WebhookDelivery {
+  id         String @id @default(cuid())
+  endpointId String
+  event      String
+  payload    Json
+
+  /// PENDING | DELIVERED | FAILED
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  responseStatus Int?
+  error          String?
+  nextAttemptAt  DateTime?
+
+  createdAt   DateTime  @default(now())
+  deliveredAt DateTime?
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@index([status, createdAt])
+  @@map("webhook_deliveries")
+}
+
+/// Audit trail of privileged actions. Deliberately without foreign keys so it
+/// outlives the rows it describes.
+model AuditEvent {
+  id         String  @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  targetType String?
+  targetId   String?
+  projectId  String?
+  ip         String?
+  metadata   Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([projectId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_events")
+}
+
+/// Mail delivered to a local mailbox from outside; no Message row exists for it.
+model InboundMessage {
+  id         String @id @default(cuid())
+  projectId  String?
+  recipient  String
+  fromAddr   String
+  subject    String?
+  queueId    String?
+
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+  @@index([recipient, receivedAt])
+  @@map("inbound_messages")
 }

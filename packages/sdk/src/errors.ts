@@ -1,11 +1,11 @@
-import type { ApiErrorCode, ApiErrorDetail } from '@mailstack/contracts';
-import { ApiErrorSchema } from '@mailstack/contracts';
+import type { ApiErrorCode, ApiErrorDetail } from '@samail/contracts';
+import { ApiErrorSchema } from '@samail/contracts';
 
-export type MailstackErrorCode = ApiErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'INVALID_RESPONSE';
+export type SamailErrorCode = ApiErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'INVALID_RESPONSE';
 
-export interface MailstackApiErrorOptions {
+export interface SamailApiErrorOptions {
   statusCode: number;
-  code: MailstackErrorCode;
+  code: SamailErrorCode;
   requestId?: string;
   details?: ApiErrorDetail[];
   cause?: unknown;
@@ -15,22 +15,22 @@ export interface MailstackApiErrorOptions {
  * Every failure raised by the SDK is an instance of this class, so callers can
  * branch on `error.code` without inspecting HTTP status codes themselves.
  */
-export class MailstackApiError extends Error {
+export class SamailApiError extends Error {
   readonly statusCode: number;
-  readonly code: MailstackErrorCode;
+  readonly code: SamailErrorCode;
   readonly requestId?: string;
   readonly details?: ApiErrorDetail[];
 
-  constructor(message: string, options: MailstackApiErrorOptions) {
+  constructor(message: string, options: SamailApiErrorOptions) {
     super(message, { cause: options.cause });
-    this.name = 'MailstackApiError';
+    this.name = 'SamailApiError';
     this.statusCode = options.statusCode;
     this.code = options.code;
     this.requestId = options.requestId;
     this.details = options.details;
   }
 
-  static async fromResponse(response: Response): Promise<MailstackApiError> {
+  static async fromResponse(response: Response): Promise<SamailApiError> {
     const statusCode = response.status;
     const fallbackCode = statusToCode(statusCode);
 
@@ -39,7 +39,7 @@ export class MailstackApiError extends Error {
       const parsed = ApiErrorSchema.safeParse(body);
 
       if (!parsed.success) {
-        return new MailstackApiError(
+        return new SamailApiError(
           bodyToMessage(body) ?? `Request failed with status ${statusCode}`,
           {
             statusCode,
@@ -48,14 +48,14 @@ export class MailstackApiError extends Error {
         );
       }
 
-      return new MailstackApiError(parsed.data.message, {
+      return new SamailApiError(parsed.data.message, {
         statusCode: parsed.data.statusCode,
         code: parsed.data.code,
         requestId: parsed.data.requestId,
         details: parsed.data.details,
       });
     } catch (error) {
-      return new MailstackApiError(`Request failed with status ${statusCode}`, {
+      return new SamailApiError(`Request failed with status ${statusCode}`, {
         statusCode,
         code: fallbackCode,
         cause: error,
@@ -73,7 +73,7 @@ function bodyToMessage(body: unknown): string | undefined {
   return undefined;
 }
 
-function statusToCode(status: number): MailstackErrorCode {
+function statusToCode(status: number): SamailErrorCode {
   switch (status) {
     case 400:
       return 'BAD_REQUEST';

@@ -12,7 +12,7 @@ import type {
   Domain as ContractDomain,
   DomainStatus,
   VerifyDomainResponse,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import type { DnsRecordCheck, Domain } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';
@@ -260,7 +260,7 @@ export class DomainsService {
         name: SERVICE_ACCOUNT_LOCAL_PART,
         domainId: stalwartDomainId,
         password,
-        description: 'Mailstack service account (automated sending)',
+        description: 'Samail service account (automated sending)',
         quotaBytes: DEFAULT_MAILBOX_QUOTA_BYTES,
       });
 

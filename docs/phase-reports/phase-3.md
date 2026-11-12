@@ -96,8 +96,8 @@ recipient becomes its own `Message` so delivery status is tracked individually.
 
 ### SDK
 
-`MailstackClient` gained `sendMail`, `sendOtp`, `verifyOtp` and `sendNotifications`, all validated
-with the shared Zod schemas and raising `MailstackApiError` with stable codes (verified end-to-end
+`SamailClient` gained `sendMail`, `sendOtp`, `verifyOtp` and `sendNotifications`, all validated
+with the shared Zod schemas and raising `SamailApiError` with stable codes (verified end-to-end
 against a listening API, including a `FORBIDDEN` scope error).
 
 ### Dashboard
@@ -112,14 +112,14 @@ against a listening API, including a `FORBIDDEN` scope error).
 
 ## 3. Test results
 
-| Step        | Command                                 | Result                                                            |
-| ----------- | --------------------------------------- | ----------------------------------------------------------------- |
-| Types       | `pnpm typecheck`                        | **7/7 tasks**, zero errors                                        |
-| Lint        | `pnpm lint`                             | **5/5 tasks**, zero warnings                                      |
-| Unit        | `pnpm test`                             | **54 tests pass** (api 41, contracts 5, sdk 5, templates 3)       |
-| Build       | `pnpm build`                            | **5/5 tasks**                                                     |
-| Integration | `pnpm test:integration`                 | **24/24 pass** (health 4, phase 2: 8, phase 3: 11, two-domain: 1) |
-| Browser e2e | `pnpm --filter @mailstack/web test:e2e` | **2/2 pass** (phase 2 flow, phase 3 pages + date filter)          |
+| Step        | Command                              | Result                                                            |
+| ----------- | ------------------------------------ | ----------------------------------------------------------------- |
+| Types       | `pnpm typecheck`                     | **7/7 tasks**, zero errors                                        |
+| Lint        | `pnpm lint`                          | **5/5 tasks**, zero warnings                                      |
+| Unit        | `pnpm test`                          | **71 tests pass** (api 58, contracts 5, sdk 5, templates 3)       |
+| Build       | `pnpm build`                         | **5/5 tasks**                                                     |
+| Integration | `pnpm test:integration`              | **26/26 pass** (health 4, phase 2: 8, phase 3: 11, two-domain: 3) |
+| Browser e2e | `pnpm --filter @samail/web test:e2e` | **2/2 pass** (phase 2 flow, phase 3 pages + date filter)          |
 
 Phase 3 integration coverage (`test/phase3.integration.spec.ts`), all against the Docker stack:
 
@@ -153,7 +153,28 @@ This is the brief's literal acceptance scenario, run without any synthetic paylo
    with the expected `To:` header and body.
 
 The hook URL is restored at the end (applied at the next restart). Set `STALWART_CONTAINER` if the
-container is not named `mailstack-stalwart-1`.
+container is not named `Samail-stalwart-1`.
+
+Two further tests use the same real webhook:
+
+5. **Alias delivery** — `PATCH /mailboxes/:id` installs `sales@b.localtest.me` on bob (real
+   `EmailAlias` in Stalwart), a message is sent to the alias over 587, and it arrives in bob's INBOX
+   over IMAP (`DELIVERED`).
+6. **Bounce** — sends to `nobody@b.localtest.me`. Stalwart rejects unknown _local_ recipients at RCPT
+   (550) unless the domain relays, so the test sets `allowRelaying: true` on `b.localtest.me`; the
+   message is then accepted and Stalwart's own `delivery.dsn-perm-fail` webhook moves it to
+   **`BOUNCED`** (verified in ~2s, no synthetic payload).
+
+### Phase 3 gate (follow-up)
+
+| #   | Item                     | Result                                                                                                                                                                                                                                                                                                                                                                         |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Real aliases in Stalwart | Implemented: `aliases` is a `List<EmailAlias>` encoded as `{"0": {...}}`, and the field is **`enable`** — the docs' `enabled` is wrong for v1.1.0. Create and `PATCH` both sync to Stalwart; the alias integration test proves delivery over 587 → INBOX.                                                                                                                      |
+| 2   | WebHook events           | `infra/scripts/stalwart-configure.mjs` subscribes to `queue.authenticated-message-queued`, `delivery.delivered`, `delivery.failed`, `delivery.dsn-temp-fail`, `delivery.dsn-perm-fail`, `delivery.rcpt-to-rejected`, `delivery.message-rejected`; `stalwart-status.spec.ts` has a case per mapping; the bounce integration test exercises `delivery.dsn-perm-fail` end to end. |
+| 3   | OTP hashing              | HMAC-SHA256 with a key derived from `ENCRYPTION_KEY` via HKDF-SHA256 (`info: "otp"`), input `project:recipient:code`; unit tests cover the key derivation and cross-key rejection.                                                                                                                                                                                             |
+| 4   | Config defaults          | `POSTGRES_PORT` defaults to 5432 in compose and `.env.example`; `infra/.env.example` + `infra/README.md` document the 5433 local override.                                                                                                                                                                                                                                     |
+| 5   | Persistence              | `docker compose down` + `up -d` (volumes kept) → 587 greeted immediately and `stalwart-configure.mjs --check` reported `changed: false` with the same listener/WebHook ids; the two-domain suite then passed against the recreated containers. The script applies changes once and is a no-op afterwards (verified by two consecutive runs).                                   |
+| 6   | Re-run                   | typecheck 7/7, lint 5/5, 71 unit, build 5/5, integration 26/26, e2e 2/2.                                                                                                                                                                                                                                                                                                       |
 
 Unit tests added: OTP hashing/expiry/attempts/single-use, template rendering (escaping, missing
 variables, chunked placeholders), **the BullMQ `MailProcessor`** (success, requeue-and-rethrow while

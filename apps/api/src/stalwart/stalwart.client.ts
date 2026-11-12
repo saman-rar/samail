@@ -28,6 +28,21 @@ interface JmapEnvelope {
  * under the `urn:stalwart:jmap` capability; authentication is HTTP Basic with
  * the administrator account created during bootstrap.
  */
+export interface StalwartAliasInput {
+  name: string;
+  domainId: string;
+}
+
+/** Stalwart encodes `List<EmailAlias>` as an object keyed by stringified index. */
+function encodeAliases(aliases: StalwartAliasInput[]): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(
+    aliases.map((alias, index) => [
+      String(index),
+      { enable: true, name: alias.name, domainId: alias.domainId },
+    ]),
+  );
+}
+
 @Injectable()
 export class StalwartClient {
   private readonly logger = new Logger(StalwartClient.name);
@@ -103,6 +118,7 @@ export class StalwartClient {
     password: string;
     description?: string;
     quotaBytes?: number;
+    aliases?: StalwartAliasInput[];
   }): Promise<StalwartAccount> {
     const account: Record<string, unknown> = {
       '@type': 'User',
@@ -119,6 +135,9 @@ export class StalwartClient {
       },
       ...(input.description ? { description: input.description } : {}),
       ...(input.quotaBytes ? { quotas: { maxDiskQuota: input.quotaBytes } } : {}),
+      ...(input.aliases && input.aliases.length > 0
+        ? { aliases: encodeAliases(input.aliases) }
+        : {}),
     };
 
     const args = await this.call('x:Account/set', { create: { new: account } });
@@ -182,11 +201,18 @@ export class StalwartClient {
     this.assertNoFailures(args, 'Account');
   }
 
+  /** Replaces the account's alias list (Stalwart treats `aliases` as a full list). */
+  async updateAccountAliases(accountId: string, aliases: StalwartAliasInput[]): Promise<void> {
+    const args = await this.call('x:Account/set', {
+      update: { [accountId]: { aliases: encodeAliases(aliases) } },
+    });
+    this.assertNoFailures(args, 'Account');
+  }
+
   async deleteAccount(id: string): Promise<void> {
     const args = await this.call('x:Account/set', { destroy: [id] });
     this.assertNoFailures(args, 'Account');
   }
-
   private readCreated(args: Record<string, unknown>, label: string): { id: string } {
     this.assertNoFailures(args, label, { onlyCreated: true });
     const created = (args.created as Record<string, { id: string }> | undefined)?.new;

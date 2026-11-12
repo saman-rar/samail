@@ -1,5 +1,5 @@
-export { MailstackClient } from './client';
-export type { FetchLike, MailstackClientOptions, RequestOptions } from './client';
-export { MailstackApiError } from './errors';
-export type { MailstackApiErrorOptions, MailstackErrorCode } from './errors';
-export type { ApiError, ApiErrorCode, ApiErrorDetail, HealthResponse } from '@mailstack/contracts';
+export { SamailClient } from './client';
+export type { FetchLike, SamailClientOptions, RequestOptions } from './client';
+export { SamailApiError } from './errors';
+export type { SamailApiErrorOptions, SamailErrorCode } from './errors';
+export type { ApiError, ApiErrorCode, ApiErrorDetail, HealthResponse } from '@samail/contracts';

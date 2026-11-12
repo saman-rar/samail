@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFetch, ApiRequestError } from '@/lib/api-client';
-import type { Project } from '@mailstack/contracts';
+import type { Project } from '@samail/contracts';
 
 export default function ProjectsPage(): React.JSX.Element {
   const queryClient = useQueryClient();

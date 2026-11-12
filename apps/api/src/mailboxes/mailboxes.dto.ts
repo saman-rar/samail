@@ -2,7 +2,7 @@ import {
   CreateMailboxRequestSchema,
   ResetMailboxPasswordRequestSchema,
   UpdateMailboxRequestSchema,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import { createZodDto } from 'nestjs-zod';
 
 export class CreateMailboxDto extends createZodDto(CreateMailboxRequestSchema) {}

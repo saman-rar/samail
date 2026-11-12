@@ -1,13 +1,15 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, hkdfSync, randomInt, timingSafeEqual } from 'node:crypto';
 
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   SendOtpRequest,
   SendOtpResponse,
   VerifyOtpRequest,
   VerifyOtpResponse,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 
+import { APP_CONFIG } from '../config/config.constants';
+import type { AppConfig } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimitService } from '../redis/rate-limit.service';
 import { MailService } from '../mail/mail.service';
@@ -16,13 +18,49 @@ const DEFAULT_LENGTH = 6;
 const DEFAULT_TTL_SECONDS = 300;
 const MAX_ATTEMPTS = 5;
 
+/**
+ * Derives the OTP key from ENCRYPTION_KEY with HKDF-SHA256 (info: "otp").
+ *
+ * A keyed MAC (rather than a bare SHA-256) means an attacker who reads the
+ * database cannot brute-force 6-digit codes offline without also holding the
+ * application's encryption key.
+ */
+export function deriveOtpKey(encryptionKeyHex: string): Buffer {
+  return Buffer.from(
+    hkdfSync(
+      'sha256',
+      Buffer.from(encryptionKeyHex, 'hex'),
+      Buffer.from('samail'),
+      Buffer.from('otp'),
+      32,
+    ),
+  );
+}
+
+/** HMAC-SHA256 over `project:recipient:code`, hex encoded. */
+export function hashOtp(
+  otpKey: Buffer,
+  projectId: string,
+  recipient: string,
+  code: string,
+): string {
+  return createHmac('sha256', otpKey)
+    .update(`${projectId}:${recipient}:${code}`, 'utf8')
+    .digest('hex');
+}
+
 @Injectable()
 export class OtpService {
+  private readonly otpKey: Buffer;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly rateLimit: RateLimitService,
-  ) {}
+    @Inject(APP_CONFIG) config: AppConfig,
+  ) {
+    this.otpKey = deriveOtpKey(config.encryptionKey);
+  }
 
   async send(projectId: string, input: SendOtpRequest): Promise<SendOtpResponse> {
     const recipient = input.to.toLowerCase();
@@ -52,7 +90,7 @@ export class OtpService {
       data: {
         projectId,
         recipient,
-        codeHash: hashOtp(projectId, recipient, code),
+        codeHash: hashOtp(this.otpKey, projectId, recipient, code),
         maxAttempts: MAX_ATTEMPTS,
         expiresAt,
       },
@@ -91,18 +129,22 @@ export class OtpService {
       return { verified: false };
     }
 
-    const matches = constantTimeEquals(hashOtp(projectId, recipient, input.code), record.codeHash);
+    const matches = constantTimeEquals(
+      hashOtp(this.otpKey, projectId, recipient, input.code),
+      record.codeHash,
+    );
 
-    await this.prisma.otpCode.update({
-      where: { id: record.id },
-      data: {
-        attempts: { increment: 1 },
-        // Single use: a successful verification burns the code immediately.
-        ...(matches ? { consumedAt: new Date() } : {}),
-      },
+    // Atomic single-use: the UPDATE only wins while the row is still unconsumed
+    // and under the attempt limit. Two concurrent correct verifications
+    // therefore cannot both succeed — the loser sees count = 0.
+    const claim = await this.prisma.otpCode.updateMany({
+      where: { id: record.id, consumedAt: null, attempts: { lt: record.maxAttempts } },
+      data: matches
+        ? { consumedAt: new Date(), attempts: { increment: 1 } }
+        : { attempts: { increment: 1 } },
     });
 
-    return { verified: matches };
+    return { verified: matches && claim.count === 1 };
   }
 }
 
@@ -112,10 +154,6 @@ function generateNumericCode(length: number): string {
     code += String(randomInt(0, 10));
   }
   return code;
-}
-
-export function hashOtp(projectId: string, recipient: string, code: string): string {
-  return createHash('sha256').update(`${projectId}:${recipient}:${code}`, 'utf8').digest('hex');
 }
 
 function constantTimeEquals(expectedHex: string, actualHex: string): boolean {

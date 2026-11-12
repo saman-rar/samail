@@ -2,7 +2,7 @@
  * Shared ESLint flat config presets.
  *
  * Usage (apps/api/eslint.config.mjs):
- *   import { nest } from '@mailstack/config/eslint';
+ *   import { nest } from '@samail/config/eslint';
  *   export default nest({ tsconfigRootDir: import.meta.dirname });
  *
  * Type-aware linting is intentionally not enabled: Next.js emits generated
@@ -84,6 +84,9 @@ export function base(options = {}) {
       },
       rules: {
         'no-console': 'off',
+        // These files are CommonJS by definition (jest configs, scripts); require
+        // is the only import form available to them.
+        '@typescript-eslint/no-require-imports': 'off',
       },
     },
     prettier,

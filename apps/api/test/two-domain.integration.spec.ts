@@ -8,7 +8,7 @@ import type {
   Mailbox,
   MessageDetail,
   Project,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import { ImapFlow } from 'imapflow';
 
 import { createApp } from '../src/app.factory';
@@ -16,7 +16,7 @@ import { loadConfig } from '../src/config/env';
 import { loadEnvFiles } from '../src/config/env-file';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-const ADMIN_EMAIL = 'admin@mailstack.test';
+const ADMIN_EMAIL = 'admin@samail.test';
 const ADMIN_PASSWORD = 'correct-horse-battery-staple-42';
 const MAILBOX_PASSWORD = 'cobalt-tangerine-42-quartz';
 
@@ -46,7 +46,7 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
   const auth = (): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
   async function api<T>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     body?: unknown,
     headers: Record<string, string> = {},
@@ -103,7 +103,11 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
     throw new Error(`Timed out waiting for ${label}`);
   }
 
-  async function waitForMessage(messageId: string, timeoutMs: number): Promise<MessageDetail> {
+  async function waitForStatus(
+    messageId: string,
+    expected: MessageDetail['status'],
+    timeoutMs: number,
+  ): Promise<MessageDetail> {
     return waitFor(
       async () => {
         const { status, body } = await api<MessageDetail>(
@@ -113,14 +117,18 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
           auth(),
         );
         if (status !== 200) return null;
-        return body.status === 'DELIVERED' ? body : null;
+        return body.status === expected ? body : null;
       },
       timeoutMs,
-      `message ${messageId} to reach DELIVERED`,
+      `message ${messageId} to reach ${expected}`,
     );
   }
 
-  async function fetchInbox(email: string, timeoutMs: number): Promise<string> {
+  async function waitForMessage(messageId: string, timeoutMs: number): Promise<MessageDetail> {
+    return waitForStatus(messageId, 'DELIVERED', timeoutMs);
+  }
+
+  async function fetchInbox(email: string, timeoutMs: number, needle: string): Promise<string> {
     return waitFor(
       async () => {
         const client = new ImapFlow({
@@ -141,7 +149,7 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
               const message = await client.fetchOne(String(index), { source: true });
               const source =
                 message && 'source' in message ? (message.source?.toString('utf8') ?? '') : '';
-              if (source.includes('two-domain delivery')) return source;
+              if (source.includes(needle)) return source;
             }
           } finally {
             lock.release();
@@ -212,6 +220,23 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
     }
   }
 
+  /** Stalwart rejects unknown local recipients at RCPT unless the domain relays. */
+  async function setDomainAllowRelaying(name: string, allow: boolean): Promise<void> {
+    const [response] = await jmap([['x:Domain/get', { ids: null }, '0']]);
+    const remote = ((response?.[1]?.list as Array<{ id: string; name: string }>) ?? []).find(
+      (domain) => domain.name === name,
+    );
+    if (!remote) throw new Error(`domain ${name} not found in Stalwart`);
+
+    const [result] = await jmap([
+      ['x:Domain/set', { update: { [remote.id]: { allowRelaying: allow } } }, '1'],
+    ]);
+    const failure = result?.[1]?.notUpdated;
+    if (failure) {
+      throw new Error(`could not set allowRelaying on ${name}: ${JSON.stringify(failure)}`);
+    }
+  }
+
   async function pointWebhookAtTestListener(): Promise<void> {
     const [listResponse] = await jmap([['x:WebHook/get', { ids: null }, '0']]);
     const hook = (listResponse?.[1]?.list as Array<{ id: string; url: string }> | undefined)?.[0];
@@ -240,7 +265,7 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
 
     // Stalwart loads its WebHook objects at startup: a restart is required for
     // the new URL to take effect (verified against v1.1.0).
-    const container = process.env.STALWART_CONTAINER ?? 'mailstack-stalwart-1';
+    const container = process.env.STALWART_CONTAINER ?? 'samail-stalwart-1';
     execFileSync('docker', ['restart', container], { stdio: 'ignore' });
 
     await waitFor(
@@ -326,6 +351,10 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
     }
     bob = mailboxResponse.body;
 
+    // Unknown local recipients are 550s at RCPT unless the domain relays; the
+    // bounce test needs Stalwart to accept and then bounce at delivery time.
+    await setDomainAllowRelaying(B_DOMAIN, true);
+
     const keyResponse = await api<CreatedApiKey>(
       'POST',
       '/api/v1/api-keys',
@@ -392,10 +421,71 @@ describe('phase 3: two-domain delivery with the real Stalwart webhook', () => {
     expect(queueEvent?.detail).toMatch(/queue \d+/);
     expect(queueEvent?.detail).toContain(bob.email);
 
-    const source = await fetchInbox(bob.email, 60_000);
+    const source = await fetchInbox(bob.email, 60_000, subject);
     expect(source).toContain(subject);
     expect(source).toContain('delivered across two domains');
     expect(source).toContain(`To: ${bob.email}`);
+  }, 180_000);
+
+  it('delivers mail sent to an alias into the target mailbox INBOX', async () => {
+    const alias = `sales@${B_DOMAIN}`;
+
+    const patched = await api<Mailbox>(
+      'PATCH',
+      `/api/v1/mailboxes/${bob.id}`,
+      { aliases: [alias] },
+      auth(),
+    );
+    expect(patched.status).toBe(200);
+    expect(patched.body.aliases).toEqual([alias]);
+
+    const subject = 'alias delivery';
+    const send = await api<{ id: string }>(
+      'POST',
+      '/api/v1/mail/send',
+      {
+        to: alias,
+        from: domainA.serviceAccountEmail,
+        subject,
+        text: 'delivered to an alias',
+      },
+      { 'x-api-key': apiKey },
+    );
+    expect(send.status).toBe(201);
+
+    const detail = await waitForMessage(send.body.id, 60_000);
+    expect(detail.status).toBe('DELIVERED');
+    expect(detail.to).toEqual([alias]);
+
+    const source = await fetchInbox(bob.email, 60_000, subject);
+    expect(source).toContain(subject);
+    expect(source).toContain('delivered to an alias');
+  }, 180_000);
+
+  it('marks an unknown local mailbox BOUNCED through the real webhook', async () => {
+    const subject = 'unknown local mailbox';
+    const recipient = `nobody@${B_DOMAIN}`;
+
+    const send = await api<{ id: string }>(
+      'POST',
+      '/api/v1/mail/send',
+      {
+        to: recipient,
+        from: domainA.serviceAccountEmail,
+        subject,
+        text: 'this should bounce',
+      },
+      { 'x-api-key': apiKey },
+    );
+    expect(send.status).toBe(201);
+
+    // No synthetic payload: Stalwart accepts the message (allowRelaying) and the
+    // delivery failure arrives as a real delivery.dsn-perm-fail webhook.
+    const detail = await waitForStatus(send.body.id, 'BOUNCED', 90_000);
+    const bounceEvent = detail.events.find((event) => event.type === 'delivery.dsn-perm-fail');
+    expect(bounceEvent).toBeDefined();
+    expect(bounceEvent?.detail).toContain(recipient);
+    expect(detail.error).toContain('delivery.dsn-perm-fail');
   }, 180_000);
 });
 

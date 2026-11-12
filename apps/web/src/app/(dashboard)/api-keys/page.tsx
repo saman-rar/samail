@@ -5,7 +5,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
-import type { ApiKey, ApiKeyScope, CreatedApiKey, Project } from '@mailstack/contracts';
+import type { ApiKey, ApiKeyScope, CreatedApiKey, Project } from '@samail/contracts';
 
 import { CopyButton } from '@/components/copy-button';
 import { ProjectPicker } from '@/components/project-picker';

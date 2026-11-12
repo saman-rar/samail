@@ -1,3 +1,3 @@
-import sharedConfig from '@mailstack/config/prettier';
+import sharedConfig from '@samail/config/prettier';
 
 export default sharedConfig;

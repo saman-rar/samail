@@ -7,5 +7,7 @@ module.exports = {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },
   testTimeout: 30_000,
+  setupFiles: ['<rootDir>/test/env.setup.cjs'],
+  globalSetup: '<rootDir>/test/global-setup.cjs',
   clearMocks: true,
 };

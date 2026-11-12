@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { UserRole } from '@mailstack/contracts';
+import type { UserRole } from '@samail/contracts';
 
 import type { AuthenticatedRequest } from '../decorators/current-user.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';

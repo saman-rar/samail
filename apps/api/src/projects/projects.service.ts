@@ -5,11 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  Project,
-  ProjectMember,
-  ProjectRole as ContractProjectRole,
-} from '@mailstack/contracts';
+import type { Project, ProjectMember, ProjectRole as ContractProjectRole } from '@samail/contracts';
 import type { Prisma } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';

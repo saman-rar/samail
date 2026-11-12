@@ -14,7 +14,7 @@ async function bootstrap(): Promise<void> {
   await app.listen({ port: config.port, host: '0.0.0.0' });
 
   const logger = app.get(Logger);
-  logger.log(`Mailstack API listening on ${config.appBaseUrl} (env: ${config.nodeEnv})`);
+  logger.log(`Samail API listening on ${config.appBaseUrl} (env: ${config.nodeEnv})`);
   logger.log(`OpenAPI docs available at ${config.appBaseUrl}/api/docs`);
 }
 

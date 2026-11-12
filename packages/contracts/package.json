@@ -1,5 +1,5 @@
 {
-  "name": "@mailstack/contracts",
+  "name": "@samail/contracts",
   "version": "0.1.0",
   "private": true,
   "description": "Zod schemas and TypeScript types shared by the API, web app and SDK.",
@@ -26,7 +26,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@mailstack/config": "workspace:*",
+    "@samail/config": "workspace:*",
     "eslint": "9.39.5",
     "typescript": "5.9.3",
     "vitest": "5.1.0"

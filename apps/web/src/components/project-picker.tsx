@@ -1,7 +1,7 @@
 'use client';
 
 import type * as React from 'react';
-import type { Project } from '@mailstack/contracts';
+import type { Project } from '@samail/contracts';
 
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';

@@ -11,8 +11,15 @@ const REDACT_PATHS = [
   'req.headers["x-stalwart-webhook-secret"]',
   'res.headers["set-cookie"]',
   '*.password',
+  '*.currentPassword',
+  '*.newPassword',
+  '*.passwordEnc',
   '*.secret',
   '*.token',
+  '*.accessToken',
+  '*.refreshToken',
+  '*.key',
+  '*.privateKey',
 ];
 
 /**

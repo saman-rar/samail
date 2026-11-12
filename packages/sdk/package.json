@@ -1,8 +1,8 @@
 {
-  "name": "@mailstack/sdk",
+  "name": "@samail/sdk",
   "version": "0.1.0",
   "private": true,
-  "description": "TypeScript client for the mailstack REST API, used by external applications.",
+  "description": "TypeScript client for the samail REST API, used by external applications.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -23,10 +23,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@mailstack/contracts": "workspace:*"
+    "@samail/contracts": "workspace:*"
   },
   "devDependencies": {
-    "@mailstack/config": "workspace:*",
+    "@samail/config": "workspace:*",
     "eslint": "9.39.5",
     "typescript": "5.9.3",
     "vitest": "5.1.0"

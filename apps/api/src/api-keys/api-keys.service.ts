@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ApiKey, ApiKeyScope, CreatedApiKey } from '@mailstack/contracts';
+import type { ApiKey, ApiKeyScope, CreatedApiKey } from '@samail/contracts';
 import type { ApiKey as ApiKeyRecord } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';

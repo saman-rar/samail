@@ -15,6 +15,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import { CopyButton } from '@/components/copy-button';
 import { HealthPanel } from '@/components/overview/health-panel';
+import { StatsPanel } from '@/components/overview/stats-panel';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -120,19 +121,19 @@ const STEPS: Step[] = [
 
 const PACKAGES = [
   {
-    name: '@mailstack/api',
+    name: '@samail/api',
     description: 'NestJS + Fastify control plane, OpenAPI docs and health probes.',
   },
   {
-    name: '@mailstack/contracts',
+    name: '@samail/contracts',
     description: 'Zod schemas shared by the API, dashboard and SDK.',
   },
   {
-    name: '@mailstack/sdk',
+    name: '@samail/sdk',
     description: 'Typed client, x-api-key transport and stable error codes.',
   },
   {
-    name: '@mailstack/templates',
+    name: '@samail/templates',
     description: 'react-email base layout, OTP and notification templates.',
   },
 ];
@@ -187,6 +188,8 @@ export default async function OverviewPage(): Promise<React.JSX.Element> {
           tone="neutral"
         />
       </div>
+
+      <StatsPanel />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">

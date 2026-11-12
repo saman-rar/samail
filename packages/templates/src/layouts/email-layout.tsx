@@ -45,7 +45,7 @@ const footer: React.CSSProperties = {
 
 export function EmailLayout({
   preview,
-  appName = 'Mailstack',
+  appName = 'Samail',
   footerNote,
   children,
 }: EmailLayoutProps) {

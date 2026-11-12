@@ -1,5 +1,5 @@
 {
-  "extends": "@mailstack/config/tsconfig/nest.json",
+  "extends": "@samail/config/tsconfig/nest.json",
   "compilerOptions": {
     "rootDir": "./src",
     "outDir": "./dist",

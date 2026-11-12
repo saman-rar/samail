@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SendNotificationRequest, SendNotificationResponse } from '@mailstack/contracts';
+import type { SendNotificationRequest, SendNotificationResponse } from '@samail/contracts';
 
 import { MailService } from '../mail/mail.service';
 

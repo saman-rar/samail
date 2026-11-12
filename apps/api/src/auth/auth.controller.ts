@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { AuthResponse, SetupStatusResponse, UserSummary } from '@mailstack/contracts';
+import type { AuthResponse, SetupStatusResponse, UserSummary } from '@samail/contracts';
 import '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { RateLimit } from '../common/decorators/rate-limit.decorator';
+import { RateLimitGuard } from '../common/guards/rate-limit.guard';
 import { APP_CONFIG } from '../config/config.constants';
 import type { AppConfig } from '../config/env';
 import { LoginDto, SetupDto } from './auth.dto';
@@ -36,6 +38,8 @@ export class AuthController {
 
   @Public()
   @Post('setup')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ bucket: 'auth:setup', limit: 5, windowSeconds: 300 })
   @ApiOperation({ summary: 'Create the first SUPERADMIN and sign in' })
   async setup(
     @Body() body: SetupDto,
@@ -48,6 +52,8 @@ export class AuthController {
 
   @Public()
   @Post('auth/login')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ bucket: 'auth:login', limit: 10, windowSeconds: 60 })
   @ApiOperation({ summary: 'Exchange email + password for an access token' })
   async login(
     @Body() body: LoginDto,
@@ -60,6 +66,8 @@ export class AuthController {
 
   @Public()
   @Post('auth/refresh')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ bucket: 'auth:refresh', limit: 60, windowSeconds: 60 })
   @ApiOperation({ summary: 'Rotate the refresh cookie into a new access token' })
   async refresh(
     @Req() request: FastifyRequest,

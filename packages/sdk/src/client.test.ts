@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { MailstackApiError } from './errors';
-import { MailstackClient } from './client';
+import { SamailApiError } from './errors';
+import { SamailClient } from './client';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -19,14 +19,14 @@ const healthy = {
   timestamp: '2026-11-10T09:00:00.000Z',
 };
 
-describe('MailstackClient', () => {
+describe('SamailClient', () => {
   it('rejects an empty baseUrl', () => {
-    expect(() => new MailstackClient({ baseUrl: '  ' })).toThrow(TypeError);
+    expect(() => new SamailClient({ baseUrl: '  ' })).toThrow(TypeError);
   });
 
   it('parses a healthy response and trims trailing slashes', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(healthy));
-    const client = new MailstackClient({ baseUrl: 'http://api.test/', fetch: fetchImpl });
+    const client = new SamailClient({ baseUrl: 'http://api.test/', fetch: fetchImpl });
 
     await expect(client.health()).resolves.toEqual(healthy);
     expect(fetchImpl).toHaveBeenCalledWith(
@@ -35,7 +35,7 @@ describe('MailstackClient', () => {
     );
   });
 
-  it('maps API error payloads onto MailstackApiError', async () => {
+  it('maps API error payloads onto SamailApiError', async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse(
         {
@@ -48,10 +48,10 @@ describe('MailstackClient', () => {
         429,
       ),
     );
-    const client = new MailstackClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
+    const client = new SamailClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
 
     await expect(client.health()).rejects.toMatchObject({
-      name: 'MailstackApiError',
+      name: 'SamailApiError',
       statusCode: 429,
       code: 'RATE_LIMITED',
       requestId: 'req_123',
@@ -62,16 +62,16 @@ describe('MailstackClient', () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error('ECONNREFUSED');
     });
-    const client = new MailstackClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
+    const client = new SamailClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
 
     const error = await client.health().catch((err: unknown) => err);
-    expect(error).toBeInstanceOf(MailstackApiError);
-    expect((error as MailstackApiError).code).toBe('NETWORK_ERROR');
+    expect(error).toBeInstanceOf(SamailApiError);
+    expect((error as SamailApiError).code).toBe('NETWORK_ERROR');
   });
 
   it('rejects payloads that do not match the contract', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ status: 'ok' }));
-    const client = new MailstackClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
+    const client = new SamailClient({ baseUrl: 'http://api.test', fetch: fetchImpl });
 
     await expect(client.health()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });

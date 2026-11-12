@@ -2,9 +2,9 @@
  * Generates `src/generated/builtin-templates.ts` from the react-email components.
  *
  * Run after changing the components:
- *   pnpm --filter @mailstack/templates build   # emits dist/
+ *   pnpm --filter @samail/templates build   # emits dist/
  *   node packages/templates/scripts/generate-builtins.mjs
- *   pnpm --filter @mailstack/templates build   # re-emits dist/ with the generated module
+ *   pnpm --filter @samail/templates build   # re-emits dist/ with the generated module
  *
  * The generated file is committed so the API never renders React at request time.
  */

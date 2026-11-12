@@ -1,4 +1,4 @@
-import type { DnsRecordType } from '@mailstack/contracts';
+import type { DnsRecordType } from '@samail/contracts';
 
 export interface ParsedDnsRecord {
   type: Extract<DnsRecordType, 'MX' | 'SPF' | 'DKIM' | 'DMARC' | 'PTR'>;

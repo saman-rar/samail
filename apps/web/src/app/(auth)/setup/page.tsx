@@ -10,13 +10,11 @@ export const dynamic = 'force-dynamic';
 export default async function SetupPage(): Promise<React.JSX.Element> {
   // A failed probe must not hide the form; the API rejects a second setup with
   // 409 and the form surfaces that message.
-  const alreadyConfigured = await fetchSetupStatus()
-    .then((status) => !status.requiresSetup)
-    .catch(() => false);
+  const status = await fetchSetupStatus().catch(() => null);
 
-  if (alreadyConfigured) {
+  if (status && !status.requiresSetup) {
     redirect('/login');
   }
 
-  return <SetupForm />;
+  return <SetupForm requiresSetupToken={status?.requiresSetupToken ?? false} />;
 }

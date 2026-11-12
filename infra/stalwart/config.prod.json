@@ -1,0 +1,15 @@
+{
+  "@type": "PostgreSql",
+  "host": "postgres",
+  "port": 5432,
+  "database": "stalwart",
+  "authUsername": "stalwart",
+  "authSecret": {
+    "@type": "EnvironmentVariable",
+    "variableName": "STALWART_DB_PASSWORD"
+  },
+  "timeout": 15000,
+  "poolMaxConnections": 10,
+  "useTls": false,
+  "allowInvalidCerts": false
+}

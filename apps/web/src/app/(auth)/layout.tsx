@@ -12,7 +12,7 @@ export default function AuthLayout({
             <Mail className="size-5" aria-hidden />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold tracking-tight">Mailstack</h1>
+            <h1 className="text-lg font-semibold tracking-tight">Samail</h1>
             <p className="text-sm text-muted-foreground">Self-hosted mail platform</p>
           </div>
         </div>

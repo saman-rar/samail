@@ -80,14 +80,14 @@ account (description, quota, password), list DKIM signatures.
 
 ## 2. Test results
 
-| Step        | Command                                 | Result                                                      |
-| ----------- | --------------------------------------- | ----------------------------------------------------------- |
-| Types       | `pnpm typecheck`                        | **6/6 tasks**, zero errors                                  |
-| Lint        | `pnpm lint`                             | **5/5 tasks**, zero warnings                                |
-| Unit        | `pnpm test`                             | **32 tests pass** (api 19, contracts 5, sdk 5, templates 3) |
-| Build       | `pnpm build`                            | **5/5 tasks**                                               |
-| Integration | `pnpm test:integration`                 | **12/12 pass** against PostgreSQL 18 + Stalwart v1.1.0      |
-| Browser e2e | `pnpm --filter @mailstack/web test:e2e` | **1/1 pass** (Chromium)                                     |
+| Step        | Command                              | Result                                                      |
+| ----------- | ------------------------------------ | ----------------------------------------------------------- |
+| Types       | `pnpm typecheck`                     | **6/6 tasks**, zero errors                                  |
+| Lint        | `pnpm lint`                          | **5/5 tasks**, zero warnings                                |
+| Unit        | `pnpm test`                          | **32 tests pass** (api 19, contracts 5, sdk 5, templates 3) |
+| Build       | `pnpm build`                         | **5/5 tasks**                                               |
+| Integration | `pnpm test:integration`              | **12/12 pass** against PostgreSQL 18 + Stalwart v1.1.0      |
+| Browser e2e | `pnpm --filter @samail/web test:e2e` | **1/1 pass** (Chromium)                                     |
 
 Integration coverage added in this phase (`test/phase2.integration.spec.ts`):
 setup/login → profile → unauthenticated 401 → create project → create domain (asserts the five DNS
@@ -139,7 +139,7 @@ mailbox and see it active.
 - `JwtService` was not resolvable by the global guard — `AuthModule` now exports `JwtModule`.
 - `/health` became protected when the global guard landed; it is now `@Public()`.
 - The refresh cookie was scoped to `/api/v1/auth`, so the Next middleware could never see it and
-  bounced `/overview` back to `/login`. Fixed with a non-sensitive `mailstack_session` hint cookie
+  bounced `/overview` back to `/login`. Fixed with a non-sensitive `Samail_session` hint cookie
   (path `/`, no secret) used only for routing.
 - The login/setup pages gated on a server-side status probe and rendered a dead-end "API not
   reachable" alert; they now always render the form and surface real API errors on submit.
@@ -179,7 +179,7 @@ mailbox and see it active.
   image `stalwartlabs/stalwart:v1.1.0`.
 - E2E runs the web app on **port 3100** because port 3000 is occupied by an unrelated local app; the
   Playwright config and `CORS_ORIGINS` reflect that.
-- Integration tests use `TEST_DATABASE_URL` (`mailstack_test`) when present; otherwise the configured
+- Integration tests use `TEST_DATABASE_URL` (`Samail_test`) when present; otherwise the configured
   `DATABASE_URL` is used and every created row is deleted by the API at the end.
 
 ## 7. Gate for phase 3

@@ -1,12 +1,12 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { AuthResponse, Domain, Mailbox, Project } from '@mailstack/contracts';
+import type { AuthResponse, Domain, Mailbox, Project } from '@samail/contracts';
 import { ImapFlow } from 'imapflow';
 
 import { createApp } from '../src/app.factory';
 import { loadConfig } from '../src/config/env';
 import { loadEnvFiles } from '../src/config/env-file';
 
-const TEST_EMAIL = 'admin@mailstack.test';
+const TEST_EMAIL = 'admin@samail.test';
 const TEST_PASSWORD = 'correct-horse-battery-staple-42';
 const MAILBOX_PASSWORD = 'cobalt-tangerine-42-quartz';
 const SUFFIX = Date.now().toString(36);

@@ -1,10 +1,11 @@
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Mailbox as ContractMailbox } from '@mailstack/contracts';
+import type { Mailbox as ContractMailbox } from '@samail/contracts';
 import type { Mailbox } from '@prisma/client';
 
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator';
@@ -13,6 +14,7 @@ import { EncryptionService } from '../common/security/encryption.service';
 import { ProjectsService } from '../projects/projects.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StalwartClient } from '../stalwart/stalwart.client';
+import type { StalwartAliasInput } from '../stalwart/stalwart.client';
 import { stalwartException } from '../stalwart/stalwart-error.mapper';
 import type { CreateMailboxDto, ResetMailboxPasswordDto, UpdateMailboxDto } from './mailboxes.dto';
 
@@ -67,6 +69,13 @@ export class MailboxesService {
       throw new ConflictException('A mailbox with that address already exists');
     }
 
+    const aliasInputs = this.toAliasInputs(
+      input.aliases,
+      domain.stalwartDomainId,
+      domain.name,
+      email,
+    );
+
     let accountId: string;
     let accountEmail = email;
     try {
@@ -76,6 +85,7 @@ export class MailboxesService {
         password: input.password,
         description: input.displayName,
         quotaBytes: input.quotaMb * 1024 * 1024,
+        aliases: aliasInputs,
       });
       accountId = account.id;
       accountEmail = account.emailAddress;
@@ -90,7 +100,7 @@ export class MailboxesService {
         localPart: input.localPart,
         email: accountEmail,
         displayName: input.displayName ?? null,
-        aliases: input.aliases ?? [],
+        aliases: (input.aliases ?? []).map((alias) => alias.toLowerCase()),
         stalwartAccountId: accountId,
         passwordEnc: this.encryption.encrypt(input.password),
         quotaMb: input.quotaMb,
@@ -107,6 +117,26 @@ export class MailboxesService {
   ): Promise<ContractMailbox> {
     const mailbox = await this.requireMailbox(mailboxId);
     await this.projects.assertRole(actor, mailbox.projectId, ['OWNER', 'ADMIN']);
+
+    if (input.aliases !== undefined && mailbox.stalwartAccountId) {
+      const domain = await this.prisma.domain.findUnique({ where: { id: mailbox.domainId } });
+      if (!domain?.stalwartDomainId) {
+        throw new BadGatewayException('Domain is not provisioned in the mail server');
+      }
+
+      const aliasInputs = this.toAliasInputs(
+        input.aliases,
+        domain.stalwartDomainId,
+        domain.name,
+        mailbox.email,
+      );
+
+      try {
+        await this.stalwart.updateAccountAliases(mailbox.stalwartAccountId, aliasInputs);
+      } catch (error) {
+        throw stalwartException(error, 'Could not update the aliases in Stalwart');
+      }
+    }
 
     if (mailbox.stalwartAccountId) {
       const patch: { description?: string | null; quotaBytes?: number; password?: string } = {};
@@ -194,6 +224,40 @@ export class MailboxesService {
       throw new NotFoundException('Mailbox not found');
     }
     return mailbox;
+  }
+
+  /**
+   * Aliases must live on the mailbox's own domain, and Stalwart wants the local
+   * part plus the domain id (it stores them as `EmailAlias` list entries).
+   */
+  private toAliasInputs(
+    aliases: string[] | undefined,
+    stalwartDomainId: string,
+    domainName: string,
+    mailboxEmail: string,
+  ): StalwartAliasInput[] {
+    if (!aliases || aliases.length === 0) return [];
+
+    const result: StalwartAliasInput[] = [];
+    const seen = new Set<string>();
+
+    for (const raw of aliases) {
+      const address = raw.trim().toLowerCase();
+      const [localPart, aliasDomain] = address.split('@');
+
+      if (!localPart || aliasDomain !== domainName) {
+        throw new BadRequestException(`Alias ${raw} must be an address on ${domainName}`);
+      }
+      if (address === mailboxEmail.toLowerCase()) {
+        throw new BadRequestException('An alias cannot be the mailbox address itself');
+      }
+      if (seen.has(address)) continue;
+
+      seen.add(address);
+      result.push({ name: localPart, domainId: stalwartDomainId });
+    }
+
+    return result;
   }
 }
 

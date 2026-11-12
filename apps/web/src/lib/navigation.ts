@@ -2,6 +2,7 @@ import {
   FileCode,
   FolderKanban,
   Globe,
+  Inbox,
   KeyRound,
   LayoutDashboard,
   Mailbox,
@@ -32,6 +33,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { title: 'Projects', href: '/projects', icon: FolderKanban },
       { title: 'Domains', href: '/domains', icon: Globe },
       { title: 'Mailboxes', href: '/mailboxes', icon: Mailbox },
+      { title: 'Webmail', href: '/mail', icon: Inbox },
     ],
   },
   {
@@ -40,7 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { title: 'Templates', href: '/templates', icon: FileCode },
       { title: 'Logs', href: '/logs', icon: ScrollText },
       { title: 'API keys', href: '/api-keys', icon: KeyRound },
-      { title: 'Webhooks', href: '/webhooks', icon: Webhook, phase: 5 },
+      { title: 'Webhooks', href: '/webhooks', icon: Webhook },
     ],
   },
 ];
@@ -49,7 +51,6 @@ export const SETTINGS_ITEM: NavItem = {
   title: 'Settings',
   href: '/settings',
   icon: Settings,
-  phase: 5,
 };
 
 export function findNavItem(pathname: string): NavItem | undefined {

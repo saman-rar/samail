@@ -1,6 +1,6 @@
 import { createParamDecorator } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
-import type { UserRole } from '@mailstack/contracts';
+import type { UserRole } from '@samail/contracts';
 import type { FastifyRequest } from 'fastify';
 
 export interface AuthenticatedUser {

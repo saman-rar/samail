@@ -1,6 +1,6 @@
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
-import type { ApiError, ApiErrorCode } from '@mailstack/contracts';
+import type { ApiError, ApiErrorCode } from '@samail/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
 import { ZodValidationException } from 'nestjs-zod';
@@ -115,8 +115,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof Error) {
       return {
         statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-        // Never leak internal error messages to clients in production.
-        message: 'Internal server error',
+        // Never leak internal error messages to clients in production; in dev and
+        // tests the message is the fastest way to the real cause.
+        message:
+          process.env.NODE_ENV === 'production' ? 'Internal server error' : exception.message,
       };
     }
 

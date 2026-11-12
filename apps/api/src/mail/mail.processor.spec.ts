@@ -1,6 +1,7 @@
 import type { Redis } from 'ioredis';
 
 import type { EncryptionService } from '../common/security/encryption.service';
+import type { AppConfig } from '../config/env';
 import type { PrismaService } from '../prisma/prisma.service';
 import { MailProcessor } from './mail.processor';
 import type { MailTransportService } from './mail-transport.service';
@@ -68,7 +69,15 @@ function createProcessor(
 
   const encryption = { decrypt: jest.fn(() => 'smtp-password') } as unknown as EncryptionService;
 
-  const processor = new MailProcessor(prisma, transport, encryption, {} as Redis);
+  const processor = new MailProcessor(
+    prisma,
+    transport,
+    encryption,
+    {} as Redis,
+    {
+      nodeEnv: 'test',
+    } as AppConfig,
+  );
   const handle = (processor as unknown as { handle: HandleFn }).handle.bind(processor);
 
   return { processor, handle, prisma, transport, encryption };

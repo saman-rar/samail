@@ -9,12 +9,12 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'Mailstack',
-    template: '%s · Mailstack',
+    default: 'Samail',
+    template: '%s · Samail',
   },
   description:
     'Self-hosted, multi-tenant mail platform: transactional email API, webmail, and IMAP/SMTP on your own server.',
-  applicationName: 'Mailstack',
+  applicationName: 'Samail',
 };
 
 export const viewport: Viewport = {

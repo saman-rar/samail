@@ -6,8 +6,10 @@ import type { Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 
 import { EncryptionService } from '../common/security/encryption.service';
+import { APP_CONFIG } from '../config/config.constants';
+import type { AppConfig } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
-import { MAIL_QUEUE, MAIL_QUEUE_CONNECTION } from './mail.queue';
+import { MAIL_QUEUE, MAIL_QUEUE_CONNECTION, mailQueuePrefix } from './mail.queue';
 import type { MailJobData } from './mail.queue';
 import { MailTransportService } from './mail-transport.service';
 
@@ -28,12 +30,14 @@ export class MailProcessor implements OnModuleInit, OnModuleDestroy {
     private readonly transport: MailTransportService,
     private readonly encryption: EncryptionService,
     @Inject(MAIL_QUEUE_CONNECTION) private readonly connection: Redis,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   onModuleInit(): void {
     this.worker = new Worker<MailJobData>(MAIL_QUEUE, (job) => this.handle(job), {
       connection: this.connection,
       concurrency: 5,
+      prefix: mailQueuePrefix(this.config),
     });
 
     this.worker.on('failed', (job, error) => {
@@ -112,24 +116,27 @@ export class MailProcessor implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
-      await this.prisma.message.update({
-        where: { id: message.id },
-        data: { status: 'QUEUED', error: detail },
-      });
-      await this.prisma.messageEvent.create({
-        data: { messageId: message.id, type: 'retry', detail },
-      });
+      await this.prisma.message
+        .update({
+          where: { id: message.id },
+          data: { status: 'QUEUED', error: detail },
+        })
+        // The message can be deleted while a send is in flight (test cleanup,
+        // admin deletion). That is not a failure worth retrying forever.
+        .catch(() => undefined);
+      await this.prisma.messageEvent
+        .create({ data: { messageId: message.id, type: 'retry', detail } })
+        .catch(() => undefined);
       throw error;
     }
   }
 
   private async failPermanently(message: Message, detail: string): Promise<void> {
-    await this.prisma.message.update({
-      where: { id: message.id },
-      data: { status: 'FAILED', error: detail },
-    });
-    await this.prisma.messageEvent.create({
-      data: { messageId: message.id, type: 'failed', detail },
-    });
+    await this.prisma.message
+      .update({ where: { id: message.id }, data: { status: 'FAILED', error: detail } })
+      .catch(() => undefined);
+    await this.prisma.messageEvent
+      .create({ data: { messageId: message.id, type: 'failed', detail } })
+      .catch(() => undefined);
   }
 }

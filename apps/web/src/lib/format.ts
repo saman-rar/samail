@@ -18,6 +18,34 @@ export function formatLatency(milliseconds: number | null): string {
   return `${Math.round(milliseconds)} ms`;
 }
 
+const RELATIVE_TIME = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+const RELATIVE_UNITS: Array<{ unit: Intl.RelativeTimeFormatUnit; seconds: number }> = [
+  { unit: 'year', seconds: 31_536_000 },
+  { unit: 'month', seconds: 2_592_000 },
+  { unit: 'week', seconds: 604_800 },
+  { unit: 'day', seconds: 86_400 },
+  { unit: 'hour', seconds: 3_600 },
+  { unit: 'minute', seconds: 60 },
+];
+
+/** "3 minutes ago" / "in 2 hours", for tables that read better than timestamps. */
+export function formatRelativeTime(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  const deltaSeconds = Math.round((date.getTime() - Date.now()) / 1_000);
+  if (Math.abs(deltaSeconds) < 45) return 'just now';
+
+  for (const { unit, seconds } of RELATIVE_UNITS) {
+    if (Math.abs(deltaSeconds) >= seconds) {
+      return RELATIVE_TIME.format(Math.round(deltaSeconds / seconds), unit);
+    }
+  }
+
+  return RELATIVE_TIME.format(deltaSeconds, 'second');
+}
+
 export function formatClock(isoTimestamp: string): string {
   const date = new Date(isoTimestamp);
   if (Number.isNaN(date.getTime())) return '—';

@@ -1,11 +1,11 @@
-import type { HealthResponse } from '@mailstack/contracts';
+import type { HealthResponse } from '@samail/contracts';
 import {
   HealthResponseSchema,
   SendMailResponseSchema,
   SendNotificationResponseSchema,
   SendOtpResponseSchema,
   VerifyOtpResponseSchema,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 import type {
   SendMailRequest,
   SendMailResponse,
@@ -15,22 +15,22 @@ import type {
   SendOtpResponse,
   VerifyOtpRequest,
   VerifyOtpResponse,
-} from '@mailstack/contracts';
+} from '@samail/contracts';
 
-import { MailstackApiError } from './errors';
+import { SamailApiError } from './errors';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 /**
  * Minimal structural contract for a response parser. Keeps the SDK free of a
- * direct zod dependency while accepting zod schemas from `@mailstack/contracts`.
+ * direct zod dependency while accepting zod schemas from `@samail/contracts`.
  */
 export interface SchemaLike<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: unknown };
 }
 
-export interface MailstackClientOptions {
-  /** Base URL of the mailstack API, e.g. `https://mail.example.com`. */
+export interface SamailClientOptions {
+  /** Base URL of the samail API, e.g. `https://mail.example.com`. */
   baseUrl: string;
   /** Project API key. Required for every endpoint except `health()`. */
   apiKey?: string;
@@ -56,16 +56,16 @@ interface InternalRequest<T> extends RequestOptions {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-export class MailstackClient {
+export class SamailClient {
   private readonly baseUrl: string;
   private readonly apiKey?: string;
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
   private readonly defaultHeaders: Record<string, string>;
 
-  constructor(options: MailstackClientOptions) {
+  constructor(options: SamailClientOptions) {
     if (!options.baseUrl.trim()) {
-      throw new TypeError('MailstackClient requires a baseUrl');
+      throw new TypeError('SamailClient requires a baseUrl');
     }
 
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
@@ -154,13 +154,13 @@ export class MailstackClient {
       });
     } catch (error) {
       if (isAbortError(error)) {
-        throw new MailstackApiError(`Request timed out after ${this.timeoutMs}ms`, {
+        throw new SamailApiError(`Request timed out after ${this.timeoutMs}ms`, {
           statusCode: 0,
           code: 'TIMEOUT',
           cause: error,
         });
       }
-      throw new MailstackApiError('Network request failed', {
+      throw new SamailApiError('Network request failed', {
         statusCode: 0,
         code: 'NETWORK_ERROR',
         cause: error,
@@ -168,14 +168,14 @@ export class MailstackClient {
     }
 
     if (!response.ok) {
-      throw await MailstackApiError.fromResponse(response);
+      throw await SamailApiError.fromResponse(response);
     }
 
     let payload: unknown;
     try {
       payload = await response.json();
     } catch (error) {
-      throw new MailstackApiError('Response body was not valid JSON', {
+      throw new SamailApiError('Response body was not valid JSON', {
         statusCode: response.status,
         code: 'INVALID_RESPONSE',
         requestId: response.headers.get('x-request-id') ?? undefined,
@@ -185,7 +185,7 @@ export class MailstackClient {
 
     const parsed = request.schema.safeParse(payload);
     if (!parsed.success) {
-      throw new MailstackApiError('Response did not match the expected schema', {
+      throw new SamailApiError('Response did not match the expected schema', {
         statusCode: response.status,
         code: 'INVALID_RESPONSE',
         requestId: response.headers.get('x-request-id') ?? undefined,
@@ -202,7 +202,7 @@ export class MailstackClient {
 
     if (request.authenticated) {
       if (!this.apiKey) {
-        throw new MailstackApiError('This endpoint requires an API key', {
+        throw new SamailApiError('This endpoint requires an API key', {
           statusCode: 0,
           code: 'UNAUTHORIZED',
         });

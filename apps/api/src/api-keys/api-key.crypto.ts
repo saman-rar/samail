@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import type { ApiKeyScope } from '@mailstack/contracts';
+import type { ApiKeyScope } from '@samail/contracts';
 
 const KEY_PREFIX = 'msk_';
 const RANDOM_BYTES = 24;

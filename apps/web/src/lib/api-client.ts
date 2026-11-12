@@ -1,6 +1,14 @@
-import type { AuthResponse, UserSummary } from '@mailstack/contracts';
+import type { AuthResponse, SetupStatusResponse, UserSummary } from '@samail/contracts';
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_API_URL.length > 0
+    ? process.env.NEXT_PUBLIC_API_URL
+    : typeof window === 'undefined'
+      ? // Server components cannot fetch a relative URL. In the compose stack
+        // this is the internal service address; the browser always goes
+        // same-origin through Caddy, so no public URL is baked into the image.
+        (process.env.API_INTERNAL_URL ?? 'http://localhost:4000')
+      : '';
 
 /** Access tokens stay in memory only — never localStorage. */
 let accessToken: string | null = null;
@@ -104,7 +112,7 @@ export async function refreshSession(): Promise<AuthResponse | null> {
   return session;
 }
 
-export async function fetchSetupStatus(): Promise<{ requiresSetup: boolean }> {
+export async function fetchSetupStatus(): Promise<SetupStatusResponse> {
   const response = await fetch(`${API_BASE_URL}/api/v1/setup/status`, {
     cache: 'no-store',
     headers: { accept: 'application/json' },
@@ -112,7 +120,7 @@ export async function fetchSetupStatus(): Promise<{ requiresSetup: boolean }> {
   if (!response.ok) {
     throw new ApiRequestError('Cannot reach the API', response.status, 'UNAVAILABLE');
   }
-  return (await response.json()) as { requiresSetup: boolean };
+  return (await response.json()) as SetupStatusResponse;
 }
 
 export type { UserSummary };

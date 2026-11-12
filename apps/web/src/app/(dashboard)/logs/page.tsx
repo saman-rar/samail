@@ -5,7 +5,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, ScrollText } from 'lucide-react';
-import type { Message, MessageDetail, MessageStatus, Project } from '@mailstack/contracts';
+import type { Message, MessageDetail, MessageStatus, Project } from '@samail/contracts';
 
 import { ProjectPicker } from '@/components/project-picker';
 import { QueryState } from '@/components/query-state';

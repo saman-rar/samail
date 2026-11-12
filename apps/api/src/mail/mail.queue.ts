@@ -8,6 +8,16 @@ import type { AppConfig } from '../config/env';
 export const MAIL_QUEUE = 'mail';
 export const MAIL_QUEUE_CONNECTION = 'MAIL_QUEUE_CONNECTION';
 
+/**
+ * BullMQ key prefix. The integration suites share Redis with the dev stack, and a
+ * dev API left running would otherwise consume jobs enqueued against the test
+ * database (the worker marks a message that does not exist there). Test runs get
+ * their own keyspace so the two can never meet.
+ */
+export function mailQueuePrefix(config: AppConfig): string {
+  return config.nodeEnv === 'test' ? 'bull-test' : 'bull';
+}
+
 export interface MailJobData {
   messageId: string;
 }
