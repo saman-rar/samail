@@ -20,7 +20,7 @@ and `APP_DOMAIN=localhost` so Caddy used its internal CA. Both stacks (dev `sama
 | Types | `pnpm typecheck` | **7/7 tasks**, exit 0 |
 | Lint | `pnpm lint` | **5/5 tasks**, exit 0 |
 | Unit | `pnpm test` | **135 API tests / 12 suites** + 5 SDK tests, all pass |
-| Integration | `pnpm --filter @samail/api test:integration` | **49/49, 9 suites**, exit 0, against real Postgres + Redis + Stalwart |
+| Integration | `pnpm --filter @samail/api test:integration` | **50/50, 10 suites**, exit 0, against real Postgres + Redis + Stalwart |
 | Bash syntax | `bash -n` on `setup.sh`, `install.sh`, `samail`, `01-stalwart-db.sh` | all exit 0 |
 
 ### Images and compose
@@ -60,6 +60,8 @@ and `APP_DOMAIN=localhost` so Caddy used its internal CA. Both stacks (dev `sama
 | `samail backup` | both `pg_dump` files written and re-read with `pg_restore --list`; `env.prod` copied mode 600; manifest written |
 | `samail restore <dir> --yes` | marker project created **after** the backup is gone; original project, domain (6 records), both mailboxes, message `DELIVERED`, login and IMAP all intact |
 | `samail status` / `samail doctor` | status lists all services; doctor reports no problems (Docker, config, health endpoints, DNS info, disk) |
+| `samail update` | rebuilt both images, ran `migrate`, recreated `api`/`web`, both healthy afterwards; existing data intact |
+| `samail reset-admin-password owner@samail.test` | printed a new random password; old password now **401**, new password logs in **201** as `SUPERADMIN`; sessions revoked |
 | `setup.sh --force` on the pre-existing `infra/.env.prod` | all six existing secrets byte-identical afterwards (SHA-256 of the secret lines), `SETUP_TOKEN` added, host names unchanged — the "never rotate `ENCRYPTION_KEY`" fix proven on real data |
 
 ### Security gates (handoff §6)
@@ -73,7 +75,7 @@ and `APP_DOMAIN=localhost` so Caddy used its internal CA. Both stacks (dev `sama
 | E — mail semantics | sender/recipient/time matches may no longer finalise a status; multi-recipient outcomes aggregated from stored events |
 | F — OTP | crypto `randomInt`, HKDF-HMAC key, constant-time compare, single-use via conditional `updateMany` (concurrent loser gets `verified:false`) — unit-tested |
 | G — feature honesty | UI delete = move to Trash; permanent delete only from Trash; drafts/thread-view remain documented gaps |
-| H — rate limiting | `trustProxy` is now a CIDR list (prod: Docker bridge), not `true`; limiter can be forced on in tests (`RATE_LIMIT_FORCE`) |
+| H — rate limiting | `trustProxy` is a CIDR list (prod: Docker bridge) and is actually passed to the Fastify adapter; `RATE_LIMIT_FORCE=1` lets tests run the real limiter — new integration test drives login to **HTTP 429** and proves a spoofed `X-Forwarded-For` cannot buy a fresh bucket |
 | I — setup | one-time token required in production, constant-time compare, advisory-lock race safety, `409` after initialisation |
 
 ---
@@ -84,11 +86,7 @@ and `APP_DOMAIN=localhost` so Caddy used its internal CA. Both stacks (dev `sama
 - **SMTP/IMAP certificates inside Stalwart.** The test stack used Stalwart's self-signed certificate; DNS-01/import paths are documented, not executed.
 - **External mail deliverability.** No port 25, PTR or public MX; only local two-mailbox delivery was proven.
 - **GitHub Actions.** `.github/workflows/ci.yml` mirrors the local commands but was never run in GitHub (no repository credentials here).
-- **Rate-limit 429 over HTTP.** The guard is unit-tested and can be forced on with `RATE_LIMIT_FORCE=1`; no integration test drives the 429 path yet.
 - **Browser e2e against the production stack.** The Playwright suite still targets the development stack; it was not re-run this session.
-- **`samail update`.** The command exists and reuses the verified build/migrate/recreate steps; it was not executed as a single command.
-- **`samail reset-admin-password`.** Implemented (Prisma + argon2 inside the API image, bumps `tokenVersion`); not executed.
-
 ## BLOCKED
 
 - Public TLS/ACME, public DNS, PTR and Internet deliverability — require a public host the user controls.
@@ -103,6 +101,15 @@ and `APP_DOMAIN=localhost` so Caddy used its internal CA. Both stacks (dev `sama
 - **Automatic rollback** — intentionally absent; a migration is not reversed by an image rollback.
 
 ---
+
+## Defects found by verification (and fixed)
+
+| Defect | Found by | Fix |
+| --- | --- | --- |
+| `trustProxy` was parsed into config but the Fastify adapter still hardcoded `true` — limits were spoofable | the new 429 integration test | adapter uses `config.http.trustProxy` |
+| `samail reset-admin-password` hid failures (inline `node -e` piped into `tail`) and Git Bash rewrote `/app/…` arguments | running the command | script now ships as `apps/api/scripts/reset-admin-password.mjs`, called with relative paths, empty output is a hard error |
+| `pg_restore --no-owner` left Stalwart's tables owned by the superuser → "permission denied for table" after restore | the backup/restore drill | Stalwart DB recreated owned by `stalwart`, dump restored with `--role=stalwart --exit-on-error` |
+| The migrate container downloaded pnpm from the network on start | `migrate` re-run logs | `npm install -g pnpm@12.18.0` at build time |
 
 ## Corrections to earlier reports
 

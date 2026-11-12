@@ -233,37 +233,19 @@ EOF
     [[ -n "${email}" ]] || die "usage: samail reset-admin-password <email>"
 
     say "==> Resetting the password for ${email} (no data is deleted)"
-    compose exec -T -w /app/apps/api -e RESET_EMAIL="${email}" api node -e '
-      const { PrismaClient } = require("@prisma/client");
-      const argon2 = require("argon2");
-      const crypto = require("node:crypto");
-      (async () => {
-        const prisma = new PrismaClient();
-        const email = (process.env.RESET_EMAIL || "").toLowerCase();
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user) {
-          console.error("No user with that email address.");
-          process.exit(1);
-        }
-        const password = crypto.randomBytes(18).toString("base64url");
-        const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { passwordHash, tokenVersion: { increment: 1 }, isActive: true },
-        });
-        console.log(password);
-        await prisma.$disconnect();
-      })().catch(async (error) => {
-        console.error(error instanceof Error ? error.message : String(error));
-        process.exit(1);
-      });
-    ' | tail -n 1 | while read -r password; do
-      say ""
-      say "  New password for ${email}:"
-      say "    ${password}"
-      say ""
-      say "  Existing sessions were revoked. Change this password after signing in."
-    done
+    # Relative paths only: MSYS/Git Bash rewrites absolute-looking arguments,
+    # which would corrupt a /app/... path on a Windows host.
+    output="$(compose exec -T -e "RESET_EMAIL=${email}" api \
+      sh -c 'cd apps/api && node scripts/reset-admin-password.mjs "$RESET_EMAIL"')" \
+      || die "password reset failed — is the API container healthy? (samail status)"
+    password="$(printf '%s\n' "${output}" | sed -n 's/^RESET_PASSWORD=//p' | tail -n 1)"
+    [[ -n "${password}" ]] || die "the reset script returned no password"
+
+    say ""
+    say "  New password for ${email}:"
+    say "    ${password}"
+    say ""
+    say "  Existing sessions were revoked. Change this password after signing in."
     ;;
 
   help | *)

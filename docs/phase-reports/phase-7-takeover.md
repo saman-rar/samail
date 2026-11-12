@@ -77,8 +77,8 @@ All commands were run on this host; results are recorded in
 
 See the release checklist for the authoritative list. Summary: public ACME/DNS/PTR and Internet
 deliverability are **blocked** on a public host; GitHub Actions is **unrun**; the browser suite was not
-re-pointed at the production stack; `samail update`/`reset-admin-password` are implemented but not
-executed; drafts, full-thread view and edge rate limiting remain unimplemented; the API image is still
+re-pointed at the production stack; `samail update` and `samail reset-admin-password` were executed
+on the isolated stack and passed; drafts, full-thread view and edge rate limiting remain unimplemented; the API image is still
 large.
 
 ## 7. Commands
